@@ -16,7 +16,7 @@ const LIVE = new Set(['sun', 'blackhole']);
 const SPIN = new Set(['galaxy', 'cluster']);
 
 export interface SpriteItem { id: string; color: string; emoji: string; seed: number }
-export interface PigPose { x: number; y: number; r: number; vx: number; vy: number; face: number; sq: number; stun: number; flash: number }
+export interface PigPose { x: number; y: number; r: number; vx: number; vy: number; face: number; sq: number; stun: number; flash: number; rot?: number; alpha?: number }
 export interface PatternStyle { pattern: 'tile' | 'wood' | 'road' | 'city' | 'waves' | 'stars'; line: string }
 type ItemDrawer = (o: SpriteItem, t: number) => void;
 
@@ -142,11 +142,12 @@ export const ITEM_SPRITES: Record<string, ItemDrawer> = {
 };
 
 /** 월드 좌표에 물체 하나 그리기. danger=true 면 "못 먹음" 빨간 점선 */
-export function drawItem(o: SpriteItem & { x: number; y: number; r: number; rot: number; flip: boolean; hit: number }, danger: boolean, t: number) {
-  ctx.save(); ctx.translate(o.x, o.y); const s = o.r / 50; ctx.scale(s, s);
-  if (danger) {
-    ctx.setLineDash([6, 10]); ctx.strokeStyle = 'rgba(230,40,40,.3)'; ctx.lineWidth = 2.5;
-    ctx.beginPath(); ctx.arc(0, 0, 54, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+/** danger: 0~1 빨간 경고 링 진하기, scale: 말랑 효과 배율 */
+export function drawItem(o: SpriteItem & { x: number; y: number; r: number; rot: number; flip: boolean; hit: number }, danger: number, scale: number, t: number) {
+  ctx.save(); ctx.translate(o.x, o.y); const s = (o.r / 50) * scale; ctx.scale(s, s);
+  if (danger > 0.02) {
+    ctx.setLineDash([10, 8]); ctx.lineDashOffset = -t * 30; ctx.strokeStyle = `rgba(235,40,40,${0.7 * danger})`; ctx.lineWidth = 3.5;
+    ctx.beginPath(); ctx.arc(0, 0, 56, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
   }
   if (o.hit > 0) ctx.translate(rand(-4, 4), rand(-4, 4));
   ctx.rotate(o.rot + (SPIN.has(o.id) ? t * 0.3 + o.seed : 0)); if (o.flip) ctx.scale(-1, 1);
@@ -170,6 +171,8 @@ export function prebakeItems() {
 /** 통돼지 구이 (등에 불꽃). face: 1 오른쪽 / -1 왼쪽 */
 export function drawPig(p: PigPose, t: number) {
   ctx.save(); ctx.translate(p.x, p.y); const s = p.r / 50; ctx.scale(s, s);
+  if (p.rot) ctx.rotate(p.rot);
+  if (p.alpha !== undefined) ctx.globalAlpha = p.alpha;
   const moving = Math.hypot(p.vx, p.vy) > p.r * 0.3;
   if (sticker('pig')) { // Twemoji 🐖 를 구운 버전 (왼쪽을 봄 → face 로 뒤집기)
     ell(0, 42, 46, 8, 'rgba(0,0,0,.18)');

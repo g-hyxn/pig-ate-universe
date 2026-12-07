@@ -58,6 +58,9 @@ export const SND = {
       this.tone(820, 0.18, 'sawtooth', 0.04, 0, i * 0.36 + 0.18);
     }
   },
+  hurt() { this.tone(300, 0.12, 'sawtooth', 0.07, 120); this.noise(0.08, 0.15); },
+  faint() { [600, 450, 300, 180].forEach((f, i) => this.tone(f, 0.22, 'triangle', 0.07, f * 0.8, i * 0.16)); },
+  heart() { this.tone(70, 0.1, 'sine', 0.2, 50); this.tone(65, 0.1, 'sine', 0.15, 45, 0.16); },
   hot() { this.tone(1300, 0.35, 'sawtooth', 0.05, 250); },
   suck() { this.tone(900, 2.6, 'sine', 0.08, 30); this.tone(450, 2.6, 'triangle', 0.05, 20); },
   burp() {

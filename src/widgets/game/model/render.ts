@@ -2,7 +2,15 @@
 import { ENDING_LINE, STAGES } from '@/entities/stage';
 import { clamp, rand } from '@/shared/lib';
 import { SCENES, ctx, drawItem, drawPattern, drawPig, drawVignette, ell, emoji, font, outlined, rrect, stillPig, wrap } from '@/shared/ui/sprites';
+import { HP_MAX } from '@/shared/config';
 import { CUT_CPS, END_CPS, G, cutText, view, viewR } from './engine';
+
+/** 반짝이 (네 갈래 별) */
+function star(x: number, y: number, r: number, color: string) {
+  ctx.fillStyle = color; ctx.beginPath();
+  for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2, rr = i % 2 ? r * 0.3 : r; if (i) ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); else ctx.moveTo(x + rr, y); }
+  ctx.closePath(); ctx.fill();
+}
 
 export function renderWorld() {
   const { W, H } = view, st = STAGES[G.stage], z = G.cam.z, vr = viewR(), sx = rand(-1, 1) * G.shake, sy = rand(-1, 1) * G.shake;
@@ -11,12 +19,39 @@ export function renderWorld() {
   // 텍스처가 불투명하니 단색 바탕은 텍스처가 없을 때만 (전체 화면 채우기 한 번 절약)
   if (!drawPattern(st, G.cam, W, H, m)) { ctx.fillStyle = st.bg; ctx.fillRect(G.cam.x - hw, G.cam.y - hh, hw * 2, hh * 2); }
   const vis = G.items.filter(o => Math.abs(o.x - G.cam.x) < vr + o.r && Math.abs(o.y - G.cam.y) < vr + o.r).sort((a, b) => (a.boss ? 1 : 0) - (b.boss ? 1 : 0) || b.r - a.r); // 큰 것부터, 보스는 맨 위
-  for (const o of vis) drawItem(o, !o.boss && o.r >= G.pig.r * 0.9, G.t);
-  for (const q of G.parts) { ctx.globalAlpha = 1 - q.t / q.life; ell(q.x, q.y, q.r, q.r, q.color); }
+  const p = G.pig;
+  for (const o of vis) {
+    // 못 먹는 건 돼지 가까이 올 때만 빨간 점선 (화면이 지저분하지 않게), 먹을 수 있는 건 숨 쉬듯 말랑
+    const edible = !o.boss && o.r < p.r * 0.9;
+    const gap = Math.hypot(o.x - p.x, o.y - p.y) - p.r - o.r;
+    const danger = o.boss || edible ? 0 : clamp(1 - gap / (p.r * 2.5), 0, 1);
+    drawItem(o, danger, edible ? 1 + 0.045 * Math.sin(G.t * 5 + o.seed * 3) : 1, G.t);
+  }
+  for (const q of G.parts) {
+    const k = q.t / q.life;
+    if (q.kind === 'steam') { ctx.globalAlpha = 0.35 * (1 - k); ell(q.x, q.y, q.r * (1 + k * 1.5), q.r * (1 + k * 1.5), '#fff'); }
+    else if (q.kind === 'spark') { ctx.globalAlpha = 1 - k; star(q.x, q.y, q.r * (1 - k * 0.5), q.color); }
+    else { ctx.globalAlpha = 1 - k; ell(q.x, q.y, q.r, q.r, q.color); }
+  }
   ctx.globalAlpha = 1;
-  drawPig(G.pig, G.t);
+  for (const q of G.rings) { // 충격파
+    const k = q.t / q.life;
+    ctx.globalAlpha = 1 - k; ctx.strokeStyle = q.color; ctx.lineWidth = (q.r * 0.12) * (1 - k) + 0.5 / z;
+    ctx.beginPath(); ctx.arc(q.x, q.y, q.r * (0.3 + k * 0.9), 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  // 무적 시간엔 깜빡깜빡
+  drawPig({ ...p, alpha: p.inv > 0 && !G.faint ? ((G.t * 14) | 0) % 2 ? 0.35 : 1 : 1 }, G.t);
   ctx.restore();
   drawVignette(W, H, st.pattern === 'stars' ? 0.55 : 0.3);
+  // 체력 낮으면 화면 가장자리 빨갛게 두근두근
+  const low = 1 - p.hp / (HP_MAX * 0.3);
+  if (low > 0 && G.state === 'play') {
+    const beat = 0.5 + 0.5 * Math.abs(Math.sin(G.t * 4.2));
+    const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.hypot(W, H) * 0.6);
+    g.addColorStop(0, 'rgba(255,0,0,0)'); g.addColorStop(1, `rgba(220,0,0,${0.45 * low * beat})`);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  }
   // 튀어나오는 효과 글씨 (화면 좌표)
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   for (const q of G.pops) {

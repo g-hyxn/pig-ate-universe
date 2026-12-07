@@ -8,6 +8,8 @@ export const EDIBLE_TARGET = 38;
 export const OBSTACLE_TARGET = 16;
 /** 장애물 충돌 반지름 비율 (그림보다 살짝 작게 해야 억울하지 않음) */
 export const BUMP_R = 0.65;
+/** 돼지 체력. 큰 것에 부딪히면 깎이고 먹으면 회복, 0 이면 기절 */
+export const HP_MAX = 100;
 export const SAVE_KEY = 'pigAteUniverse.v1';
 export const FONT = '"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",system-ui,sans-serif';
 export const EMOJI_FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
