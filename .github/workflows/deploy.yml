@@ -25,10 +25,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run lint
       - run: npm run build
         env:
           NEXT_PUBLIC_BASE_PATH: /${{ github.event.repository.name }}
+      - run: npm run lint
       - run: touch out/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/main'
