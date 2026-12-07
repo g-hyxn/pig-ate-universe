@@ -1,0 +1,22 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', system-ui, sans-serif;
+  --color-pig-yellow: #ffd23f;
+  --color-pig-pink: #ff6fa3;
+}
+
+@layer base {
+  html,
+  body {
+    @apply m-0 h-full overflow-hidden bg-neutral-900 font-sans select-none;
+    overscroll-behavior: none;
+    touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+@utility text-outline {
+  -webkit-text-stroke: 4px #000;
+  paint-order: stroke fill;
+}
