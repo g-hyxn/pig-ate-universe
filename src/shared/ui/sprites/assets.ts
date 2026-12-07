@@ -1,18 +1,18 @@
 /**
- * 이미지 에셋: Twemoji SVG(CC-BY 4.0)를 불러와 "스티커"(흰 테두리 + 그림자)로 미리 구워 캐시.
+ * 이미지 에셋: Microsoft Fluent Emoji 3D PNG(MIT)를 불러와 얇은 테두리 + 부드러운 그림자로 미리 구워 캐시.
  * 직접 그린 물체(bakeDrawing)도 같은 스티커로 구워서 그림체를 통일한다.
  * 로딩 전/실패 시엔 시스템 이모지 글꼴로 대체되므로 게임은 항상 돌아간다.
  */
-const BASE = `${process.env.NEXT_PUBLIC_BASE_PATH || ''}/sprites/twemoji/`;
+const BASE = `${process.env.NEXT_PUBLIC_BASE_PATH || ''}/sprites/fluent/`;
 /** 스티커 캔버스 한 변(px). 내용은 가운데 CONTENT 비율 영역에 그려짐 */
-const SIZE = 320;
+const SIZE = 384;
 const CONTENT = 0.8;
-const OUTLINE = 9;
+const OUTLINE = 4;
 
 const images = new Map<string, HTMLImageElement>();
 const stickers = new Map<string, HTMLCanvasElement>();
 
-export const emojiFile = (e: string) => [...e.replace(/️/g, '')].map(c => c.codePointAt(0)!.toString(16)).join('-') + '.svg';
+export const emojiFile = (e: string) => [...e.replace(/️/g, '')].map(c => c.codePointAt(0)!.toString(16)).join('-') + '.png';
 
 function loadImage(e: string) {
   return new Promise<void>(res => {
@@ -29,12 +29,12 @@ function canvas(w: number, h = w) {
   return c;
 }
 
-/** 내용 캔버스 → 흰 테두리 + 아래 그림자 스티커 */
+/** 내용 캔버스 → 얇은 밝은 테두리 + 아래로 떨어지는 부드러운 그림자 (배경과 분리되게) */
 function stickerize(src: HTMLCanvasElement, outline = OUTLINE) {
   const sil = canvas(src.width, src.height), s = sil.getContext('2d')!;
   s.drawImage(src, 0, 0);
   s.globalCompositeOperation = 'source-in';
-  s.fillStyle = '#fff';
+  s.fillStyle = 'rgba(255,255,255,.75)';
   s.fillRect(0, 0, sil.width, sil.height);
   const rim = canvas(src.width, src.height), r = rim.getContext('2d')!;
   for (let i = 0; i < 16; i++) {
@@ -43,9 +43,9 @@ function stickerize(src: HTMLCanvasElement, outline = OUTLINE) {
   }
   // shadowBlur 는 비싸서 합친 테두리에 한 번만
   const out = canvas(src.width, src.height), o = out.getContext('2d')!;
-  o.shadowColor = 'rgba(40,20,0,.35)';
-  o.shadowBlur = 14;
-  o.shadowOffsetY = 8;
+  o.shadowColor = 'rgba(20,10,0,.4)';
+  o.shadowBlur = 18;
+  o.shadowOffsetY = 10;
   o.drawImage(rim, 0, 0);
   o.shadowColor = 'transparent';
   o.drawImage(src, 0, 0);
@@ -59,6 +59,11 @@ export function bakeDrawing(key: string, draw: (c: CanvasRenderingContext2D) => 
   x.translate(SIZE / 2, SIZE / 2);
   x.scale((SIZE * CONTENT) / 120, (SIZE * CONTENT) / 120);
   draw(x);
+  // 3D 이모지와 그림체 맞추기: 왼쪽 위 빛, 오른쪽 아래 그늘
+  x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-atop';
+  const g = x.createLinearGradient(SIZE * 0.2, SIZE * 0.15, SIZE * 0.8, SIZE * 0.85);
+  g.addColorStop(0, 'rgba(255,255,255,.28)'); g.addColorStop(0.45, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0,0,0,.25)');
+  x.fillStyle = g; x.fillRect(0, 0, SIZE, SIZE);
   stickers.set(key, stickerize(c));
 }
 
@@ -77,9 +82,12 @@ function bakePig() {
   const S = 512, c = canvas(S), x = c.getContext('2d')!, w = S * CONTENT;
   const draw = () => x.drawImage(img, (S - w) / 2, (S - w) / 2, w, w);
   draw();
+  // 분홍 돼지 → 밝기는 두고 색만 노릇한 갈색으로, 그다음 아래쪽을 살짝 더 굽기
+  x.globalCompositeOperation = 'color';
+  x.fillStyle = '#c98a3e'; x.fillRect(0, 0, S, S);
   x.globalCompositeOperation = 'multiply';
-  const g = x.createLinearGradient(0, S * 0.2, 0, S * 0.8);
-  g.addColorStop(0, '#ffc070'); g.addColorStop(1, '#c47a34');
+  const g = x.createLinearGradient(0, S * 0.25, 0, S * 0.75);
+  g.addColorStop(0, '#fff2d6'); g.addColorStop(1, '#c98a4e');
   x.fillStyle = g; x.fillRect(0, 0, S, S);
   x.globalCompositeOperation = 'destination-in'; draw();
   x.globalCompositeOperation = 'source-atop';

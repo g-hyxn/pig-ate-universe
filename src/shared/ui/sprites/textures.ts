@@ -30,17 +30,13 @@ function blobs(x: CanvasRenderingContext2D, r: () => number, n: number, minR: nu
 const GEN: Record<PatternStyle['pattern'], (x: CanvasRenderingContext2D, r: () => number) => void> = {
   // 주방: 크림색 타일 + 줄눈 + 기름 얼룩
   tile(x, r) {
-    const n = 8, s = N / n;
+    const n = 4, s = N / n;
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
-      const l = 90 + r() * 5 - ((i + j) % 2) * 4;
-      x.fillStyle = `hsl(38 55% ${l}%)`; x.fillRect(i * s, j * s, s, s);
-      const g = x.createLinearGradient(i * s, j * s, i * s + s, j * s + s);
-      g.addColorStop(0, 'rgba(255,255,255,.5)'); g.addColorStop(0.5, 'rgba(255,255,255,0)');
-      x.fillStyle = g; x.fillRect(i * s, j * s, s, s);
+      x.fillStyle = `hsl(38 45% ${89 + r() * 3}%)`; x.fillRect(i * s, j * s, s, s);
     }
-    x.fillStyle = '#d8c3a0';
-    for (let i = 0; i <= n; i++) { x.fillRect(i * s - 3, 0, 6, N); x.fillRect(0, i * s - 3, N, 6); }
-    blobs(x, r, 6, 30, 80, a => `rgba(220,160,40,${0.15 + a * 0.15})`);
+    x.fillStyle = '#e3d2b4';
+    for (let i = 0; i <= n; i++) { x.fillRect(i * s - 4, 0, 8, N); x.fillRect(0, i * s - 4, N, 8); }
+    blobs(x, r, 4, 40, 110, a => `rgba(220,170,70,${0.08 + a * 0.08})`);
     noise(x, 10);
   },
   // 아파트: 원목 마루
@@ -83,13 +79,13 @@ const GEN: Record<PatternStyle['pattern'], (x: CanvasRenderingContext2D, r: () =
       x.fillStyle = 'rgba(0,0,0,.18)'; x.fillRect(bx + w - 10, by + 10, 10, w - 10); x.fillRect(bx + 10, by + w - 10, w - 10, 10);
       x.fillStyle = 'rgba(255,255,255,.25)'; x.fillRect(bx + w * 0.2, by + w * 0.2, w * 0.25, w * 0.15);
     }
-    x.strokeStyle = '#f2f2f2'; x.lineWidth = 6; x.setLineDash([40, 30]);
+    x.strokeStyle = 'rgba(235,235,225,.6)'; x.lineWidth = 5; x.setLineDash([40, 30]);
     for (const p of [0, N]) {
       x.beginPath(); x.moveTo(0, p); x.lineTo(N, p); x.stroke();
       x.beginPath(); x.moveTo(p, 0); x.lineTo(p, N); x.stroke();
     }
     x.setLineDash([]);
-    x.fillStyle = '#f2f2f2';
+    x.fillStyle = 'rgba(235,235,225,.55)';
     for (let k = 0; k < 8; k++) { x.fillRect(blockPad + 20 + k * 18, 8, 10, 46); x.fillRect(8, blockPad + 20 + k * 18, 46, 10); }
   },
   // 서울: 지도 느낌 (초록 공원, 베이지 블록, 흰 도로)
@@ -102,7 +98,7 @@ const GEN: Record<PatternStyle['pattern'], (x: CanvasRenderingContext2D, r: () =
       x.fillStyle = `rgba(${200 + r() * 30},${190 + r() * 30},${170 + r() * 20},.75)`;
       x.fillRect(i * cs + 14, j * cs + 14, cs - 28, cs - 28);
     }
-    x.strokeStyle = '#fff'; x.lineWidth = 10;
+    x.strokeStyle = 'rgba(255,255,255,.7)'; x.lineWidth = 7;
     for (let i = 0; i <= cells; i++) { x.beginPath(); x.moveTo(i * cs, 0); x.lineTo(i * cs, N); x.stroke(); x.beginPath(); x.moveTo(0, i * cs); x.lineTo(N, i * cs); x.stroke(); }
     x.strokeStyle = '#f5c76a'; x.lineWidth = 16;
     x.beginPath(); x.moveTo(0, N / 2); x.lineTo(N, N / 2); x.stroke();
@@ -137,11 +133,26 @@ const GEN: Record<PatternStyle['pattern'], (x: CanvasRenderingContext2D, r: () =
   },
 };
 
+/** [덮을 색, 진하기, 흐림 px]. 별은 또렷해야 해서 제외 */
+const CALM: Partial<Record<PatternStyle['pattern'], [string, number, number]>> = {
+  tile: ['#f3e3c6', 0.3, 2], wood: ['#c89a68', 0.3, 1.5], road: ['#7f858b', 0.38, 2.5], city: ['#e6dfcd', 0.32, 2.5], waves: ['#2a6fb0', 0.22, 2],
+};
+function calm(src: HTMLCanvasElement, [tint, amt, blur]: [string, number, number]) {
+  const c = document.createElement('canvas'); c.width = c.height = N;
+  const x = c.getContext('2d')!;
+  x.filter = `blur(${blur}px)`; // 가장자리도 이어지게 주변 8칸까지 같이 그려서 흐림
+  for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) x.drawImage(src, ox, oy);
+  x.filter = 'none'; x.globalAlpha = amt; x.fillStyle = tint; x.fillRect(0, 0, N, N);
+  return c;
+}
+
 export function texture(pattern: PatternStyle['pattern']) {
   let c = cache.get(pattern);
   if (!c) {
     c = document.createElement('canvas'); c.width = c.height = N;
     GEN[pattern](c.getContext('2d', { willReadFrequently: true })!, rng(pattern.length * 977 + 13));
+    const k = CALM[pattern];
+    if (k) c = calm(c, k);
     cache.set(pattern, c);
   }
   return c;

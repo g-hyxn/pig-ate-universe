@@ -18,7 +18,7 @@ export const font = (px: number, w = 900) =>
   w >= 900 ? `${fonts.web ? 400 : 900} ${px}px ${fonts.display}` : `${fonts.web ? 400 : w} ${px}px ${fonts.body}`;
 
 export function emoji(ch: string, x: number, y: number, px: number) {
-  if (drawSticker(ctx, ch, x, y, px)) return; // Twemoji 스티커가 있으면 그걸로
+  if (drawSticker(ctx, ch, x, y, px)) return; // 이모지 그림 스티커가 있으면 그걸로
   ctx.font = `${px}px ${EMOJI_FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -61,7 +61,7 @@ export function wrap(text: string, maxW: number) {
   if (line) out.push(line);
   return out;
 }
-export function blob(seed: number, n: number, rr: number, jit: number, fill: string) {
+export function blob(seed: number, n: number, rr: number, jit: number, fill: string | CanvasGradient) {
   ctx.beginPath();
   for (let i = 0; i <= n; i++) {
     const a = (i / n) * TAU, k = rr * (1 + jit * Math.sin(seed * 7.1 + i * 2.3) * Math.cos(seed * 3.7 + i * 1.3));
