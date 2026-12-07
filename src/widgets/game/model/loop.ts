@@ -74,8 +74,8 @@ export function mountGame(cv: HTMLCanvasElement) {
   let last = performance.now(), hudT = 0, raf = 0;
   const frame = (now: number) => {
     const raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now; G.t += dt;
-    // 40fps 아래가 1.5초 쌓이면 해상도 15% 낮춤 (탭 전환 등 1초 넘는 공백은 무시)
-    if (raw < 1) slow = raw > 0.025 ? slow + raw : Math.max(0, slow - raw * 0.5);
+    // 플레이 중 40fps 아래가 1.5초 쌓이면 해상도 15% 낮춤 (타이틀의 그림 굽기·탭 전환 공백은 무시)
+    if (raw < 1 && G.state === 'play') slow = raw > 0.025 ? slow + raw : Math.max(0, slow - raw * 0.5);
     if (slow > 1.5 && quality > 0.5) { quality -= 0.15; slow = 0; resize(); }
     ctx.setTransform(view.DPR, 0, 0, view.DPR, 0, 0);
     if (G.state === 'title') renderTitle();

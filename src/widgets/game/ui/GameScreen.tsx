@@ -19,6 +19,12 @@ export function GameScreen() {
     <main className="fixed inset-0">
       <canvas ref={ref} className="fixed top-0 left-0 block touch-none" />
       {s.state === 'title' && <StartMenu save={s.save} onStart={newGame} onContinue={continueGame} />}
+      {s.state === 'title' && (
+        <footer className="pointer-events-none fixed inset-x-0 bottom-3 px-4 text-center">
+          <p className="text-outline font-display text-sm text-white sm:text-base">PC: 방향키/WASD 또는 마우스 · 모바일: 드래그</p>
+          <p className="mt-1 text-[11px] text-black/55 sm:text-xs">그림: Twemoji © Twitter/X &amp; contributors, CC-BY 4.0</p>
+        </footer>
+      )}
       {s.state === 'play' && <Hud s={s} />}
       {s.canSkip && <SkipButton onSkip={skipCut} />}
       <SoundToggle on={s.sound} onToggle={toggleSound} />

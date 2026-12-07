@@ -188,7 +188,5 @@ export function renderTitle() {
   ctx.save(); ctx.translate(W / 2, H * 0.17); ctx.rotate(Math.sin(G.t * 2) * 0.03);
   outlined('돼지가 우주를', 0, -px * 0.6, px); outlined('먹었다', 0, px * 0.6, px * 1.15, '#ffe14d'); ctx.restore();
   drawPig(stillPig(W / 2, H * 0.42 - Math.abs(Math.sin(G.t * 3)) * 20 * U, 70 * U, Math.sin(G.t * 6) * 0.05), G.t);
-  outlined('PC: 방향키/WASD 또는 마우스  ·  모바일: 드래그', W / 2, H - 34 * U, clamp(14 * U, 11, 16));
-  ctx.font = font(clamp(10 * U, 9, 12), 700); ctx.fillStyle = 'rgba(0,0,0,.45)';
-  ctx.fillText('그림: Twemoji © Twitter/X & contributors, CC-BY 4.0', W / 2, H - 12 * U);
+  // 하단 조작 안내·출처는 GameScreen 의 HTML (작은 글씨는 캔버스보다 선명)
 }
