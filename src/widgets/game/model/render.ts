@@ -9,7 +9,7 @@ export function renderWorld() {
   ctx.save(); ctx.translate(W / 2 + sx, H / 2 + sy); ctx.scale(z, z); ctx.translate(-G.cam.x, -G.cam.y);
   ctx.fillStyle = st.bg; ctx.fillRect(G.cam.x - vr * 1.5, G.cam.y - vr * 1.5, vr * 3, vr * 3);
   drawPattern(st, G.cam, vr, W, H);
-  const vis = G.items.filter(o => Math.abs(o.x - G.cam.x) < vr + o.r && Math.abs(o.y - G.cam.y) < vr + o.r).sort((a, b) => b.r - a.r);
+  const vis = G.items.filter(o => Math.abs(o.x - G.cam.x) < vr + o.r && Math.abs(o.y - G.cam.y) < vr + o.r).sort((a, b) => (a.boss ? 1 : 0) - (b.boss ? 1 : 0) || b.r - a.r); // 큰 것부터, 보스는 맨 위
   for (const o of vis) drawItem(o, !o.boss && o.r >= G.pig.r * 0.9, G.t);
   for (const q of G.parts) { ctx.globalAlpha = 1 - q.t / q.life; ell(q.x, q.y, q.r, q.r, q.color); }
   ctx.globalAlpha = 1;

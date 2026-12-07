@@ -19,6 +19,8 @@ type Eaten = Record<string, { n: number; u: string }>;
 
 /** 화면 크기 (CSS px). U = UI 배율 */
 export const view = { W: 800, H: 600, DPR: 1, U: 1 };
+/** 생성 범위 / 정리 범위 (화면 반폭 기준 배수). 화면엔 1/SPAWN_K² 정도가 보인다 */
+const SPAWN_K = 2.0, DESPAWN_K = 2.6;
 export const DEBUG = typeof location !== 'undefined' && /[?&]debug/.test(location.search);
 
 export const G = {
@@ -98,12 +100,20 @@ function makeItem(type: ItemType, r: number, x: number, y: number): Item {
 }
 /** 먹이(작은 것) 또는 장애물(큰 것) 하나 생성. 크기에 가장 가까운 종류를 고름 */
 function spawnItem(near: boolean, edible: boolean) {
-  const st = STAGES[G.stage], pr = G.pig.r, vr = viewR();
+  const st = STAGES[G.stage], pr = G.pig.r, hw = view.W / 2 / G.cam.z, hh = view.H / 2 / G.cam.z;
   const d = edible ? pr * rand(0.25, 0.85) : pr * rand(1.15, 2.6);
-  let best = st.items[0];
-  for (const it of st.items) if (Math.abs(Math.log(it.size / d)) < Math.abs(Math.log(best.size / d))) best = it;
-  const a = rand(0, TAU), dist = near ? pr * 3 + d + Math.sqrt(Math.random()) * vr * 1.8 : rand(vr * 1.05, vr * 1.9);
-  G.items.push(makeItem(best, d, G.pig.x + Math.cos(a) * dist, G.pig.y + Math.sin(a) * dist));
+  // 크기가 가까운 종류일수록 잘 나오게 가중 랜덤 (한 종류만 도배되지 않게)
+  const w = st.items.map(it => Math.exp(-2.5 * Math.abs(Math.log(it.size / d))));
+  let roll = Math.random() * w.reduce((a, b) => a + b, 0), best = st.items[0];
+  for (let i = 0; i < w.length; i++) { roll -= w[i]; if (roll <= 0) { best = st.items[i]; break; } }
+  // 화면 비율에 맞춘 사각형 안에 생성: 처음엔 화면 포함 전체, 이후엔 화면 바로 바깥(갑자기 튀어나오지 않게)
+  let x = 0, y = 0;
+  for (let k = 0; k < 12; k++) {
+    x = rand(-SPAWN_K, SPAWN_K) * hw; y = rand(-SPAWN_K, SPAWN_K) * hh;
+    const inView = Math.abs(x) < hw * 1.08 + d && Math.abs(y) < hh * 1.08 + d;
+    if (near ? Math.hypot(x, y) > pr * 2.5 + d : !inView) break;
+  }
+  G.items.push(makeItem(best, d, G.cam.x + x, G.cam.y + y));
 }
 export function startStage(fresh: boolean) {
   Object.assign(G, { items: [], parts: [], pops: [], boss: null, bossSpawned: false, clearTimer: 0, stageBest: null, bh: null });
@@ -200,13 +210,13 @@ export function updatePlay(dt: number) {
   if (p.flash > 0) p.flash -= dt * 1.5;
   if (G.combo.t > 0) G.combo.t -= dt;
 
-  const vr = viewR();
+  const vr = viewR(), hw = view.W / 2 / G.cam.z, hh = view.H / 2 / G.cam.z;
   for (let i = G.items.length - 1; i >= 0; i--) {
     const o = G.items[i];
     if (!o) continue;
     if (o.hit > 0) o.hit -= dt;
     let ox = o.x - p.x, oy = o.y - p.y, d = Math.hypot(ox, oy) || 0.001;
-    if (!o.boss && d > vr * 2.6) { G.items.splice(i, 1); continue; }
+    if (!o.boss && (Math.abs(o.x - G.cam.x) > hw * DESPAWN_K + o.r || Math.abs(o.y - G.cam.y) > hh * DESPAWN_K + o.r)) { G.items.splice(i, 1); continue; }
     if (o.boss) {
       const kind = (o.type as BossType).kind;
       o.inv -= dt;
