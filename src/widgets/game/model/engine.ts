@@ -1,0 +1,316 @@
+/** 게임 상태와 규칙 (렌더링 없음). render.ts 가 읽어서 그리고, loop.ts 가 매 프레임 돌린다. */
+import { BOSS_BITE, BUMP_WORDS, EAT_WORDS, ENDING_LINE, OPENING, STAGES, dispSize, fmtSize } from '@/entities/stage';
+import type { ItemType, BossType } from '@/entities/stage';
+import { GROW_K, ITEM_TARGET, S0, S1, SAVE_KEY } from '@/shared/config';
+import { SND, TAU, clamp, pick, rand, readJSON, removeKey, writeJSON } from '@/shared/lib';
+
+export type GameState = 'title' | 'cut' | 'play' | 'tr' | 'bh' | 'end';
+
+export interface Item {
+  type: ItemType | BossType; id: string; color: string; emoji: string;
+  r: number; x: number; y: number; rot: number; seed: number; flip: boolean; hit: number;
+  heading: number; vx: number; vy: number; boss: boolean; hp: number; inv: number; dead?: boolean;
+}
+interface Particle { x: number; y: number; vx: number; vy: number; r: number; color: string; t: number; life: number }
+interface Pop { x: number; y: number; text: string; px: number; color: string; t: number; life: number; dx: number }
+export interface Transition { t: number; rays: [number, number][][]; caption: string; title: string; next: string; news: string }
+interface Cutscene { lines: [number, string][]; i: number; t: number; done: () => void }
+type Eaten = Record<string, { n: number; u: string }>;
+
+/** 화면 크기 (CSS px). U = UI 배율 */
+export const view = { W: 800, H: 600, DPR: 1, U: 1 };
+export const DEBUG = typeof location !== 'undefined' && /[?&]debug/.test(location.search);
+
+export const G = {
+  state: 'title' as GameState, t: 0, stage: 0, loop: 1, eaten: {} as Eaten, order: [] as string[], started: false,
+  pig: { x: 0, y: 0, r: S0, vx: 0, vy: 0, face: 1, sq: 0, sqv: 0, stun: 0, flash: 0 },
+  items: [] as Item[], parts: [] as Particle[], pops: [] as Pop[], cam: { x: 0, y: 0, z: 1 }, shake: 0,
+  boss: null as Item | null, bossSpawned: false, clearTimer: 0, stageBest: null as { name: string; r: number } | null,
+  banner: null as { text: string; t: number; boss: boolean } | null,
+  tr: null as Transition | null, cut: null as Cutscene | null, end: null as { t: number; burped: boolean; total: number } | null,
+  bh: null as { x: number; y: number; t: number } | null, saveT: 0,
+};
+export const input = { keys: { left: false, right: false, up: false, down: false }, ptr: { active: false, x: 0, y: 0 } };
+
+// ---------- 파생 값 ----------
+const loopMul = () => 1 + 0.25 * Math.min(G.loop - 1, 4);
+export const pigSpeed = () => G.pig.r * 3.1 * loopMul();
+export const targetZoom = () => Math.min(view.W, view.H) / (G.pig.r * 13);
+export const viewR = () => Math.hypot(view.W, view.H) / 2 / G.cam.z;
+export const progress = () => clamp(Math.log(G.pig.r / S0) / Math.log(S1 / S0), 0, 1);
+
+// ---------- HUD 스냅샷 (React 가 구독) ----------
+export interface HudSnapshot {
+  state: GameState; stageLabel: string; progress: number; sizeText: string; remainText: string;
+  boss: { name: string; hp: number; max: number } | null; eaten: { name: string; text: string }[];
+  sound: boolean; save: { stage: number; loop: number } | null; canSkip: boolean;
+}
+let snapshot: HudSnapshot = makeSnapshot();
+const listeners = new Set<() => void>();
+function makeSnapshot(): HudSnapshot {
+  const st = STAGES[G.stage], p = progress(), cur = dispSize(st, p);
+  const remainText = st.boss && p >= 0.999 ? (G.boss ? '보스를 먹어라!' : '꺼억…') : `다음 단계까지 ${fmtSize(Math.max(0, st.disp[1] - cur))}`;
+  const s = loadSave();
+  return {
+    state: G.state,
+    stageLabel: `${G.stage + 1}단계 · ${st.name}${G.loop > 1 ? ` · ${G.loop}회차` : ''}`,
+    progress: p, sizeText: fmtSize(cur), remainText,
+    boss: G.boss ? { name: G.boss.type.name, hp: G.boss.hp, max: (G.boss.type as BossType).hp } : null,
+    eaten: G.order.slice(0, 7).filter(n => G.eaten[n]).map(n => ({ name: n, text: `${n} ${G.eaten[n].n}${G.eaten[n].u}` })),
+    sound: SND.on, save: s && s.started ? { stage: s.stage, loop: s.loop } : null,
+    canSkip: G.state === 'cut' && !!G.cut && G.cut.lines.length > 1,
+  };
+}
+export function emit() { snapshot = makeSnapshot(); listeners.forEach(l => l()); }
+export const store = {
+  subscribe(l: () => void) { listeners.add(l); return () => { listeners.delete(l); }; },
+  get: () => snapshot,
+};
+
+// ---------- 저장 ----------
+interface SaveData { stage: number; r: number; eaten: Eaten; order: string[]; loop: number; sound: boolean; started: boolean }
+export function loadSave(): SaveData | null {
+  const s = readJSON(SAVE_KEY) as Partial<SaveData> | null;
+  if (!s || typeof s !== 'object') return null;
+  return {
+    stage: clamp((s.stage ?? 0) | 0, 0, STAGES.length - 1),
+    r: clamp(Number(s.r) || S0, S0, S1),
+    eaten: s.eaten && typeof s.eaten === 'object' ? s.eaten : {},
+    order: Array.isArray(s.order) ? s.order.slice(0, 20) : [],
+    loop: Math.max(1, (s.loop ?? 1) | 0),
+    sound: s.sound !== false,
+    started: !!s.started,
+  };
+}
+export function writeSave() {
+  writeJSON(SAVE_KEY, { stage: G.stage, r: G.pig.r, eaten: G.eaten, order: G.order, loop: G.loop, sound: SND.on, started: G.started });
+}
+
+// ---------- 생성 ----------
+function makeItem(type: ItemType, r: number, x: number, y: number): Item {
+  return { type, id: type.id, color: type.color, emoji: type.emoji, r, x, y, rot: type.move ? 0 : rand(-0.25, 0.25),
+    seed: Math.random() * 10, flip: false, hit: 0, heading: rand(0, TAU), vx: 0, vy: 0, boss: false, hp: 0, inv: 0 };
+}
+/** 66%는 먹을 수 있는 크기, 나머지는 장애물. 크기에 가장 가까운 종류를 고름 */
+function spawnItem(near: boolean) {
+  const st = STAGES[G.stage], pr = G.pig.r, vr = viewR();
+  const d = Math.random() < 0.66 ? pr * rand(0.25, 0.85) : pr * rand(1.15, 2.6);
+  let best = st.items[0];
+  for (const it of st.items) if (Math.abs(Math.log(it.size / d)) < Math.abs(Math.log(best.size / d))) best = it;
+  const a = rand(0, TAU), dist = near ? pr * 3 + d + Math.sqrt(Math.random()) * vr * 1.8 : rand(vr * 1.05, vr * 1.9);
+  G.items.push(makeItem(best, d, G.pig.x + Math.cos(a) * dist, G.pig.y + Math.sin(a) * dist));
+}
+export function startStage(fresh: boolean) {
+  Object.assign(G, { items: [], parts: [], pops: [], boss: null, bossSpawned: false, clearTimer: 0, stageBest: null, bh: null });
+  const p = G.pig; if (fresh) p.r = S0; p.vx = p.vy = 0; p.stun = 0;
+  G.cam.x = p.x; G.cam.y = p.y; G.cam.z = targetZoom();
+  for (let i = 0; i < ITEM_TARGET; i++) spawnItem(true);
+  G.banner = { text: `${G.stage + 1}단계 · ${STAGES[G.stage].name}`, t: 2.2, boss: false };
+  G.state = 'play'; G.started = true; writeSave(); emit();
+}
+
+// ---------- 이펙트 ----------
+function pop(x: number, y: number, text: string, px: number, color = '#fff', life = 0.9) { G.pops.push({ x, y, text, px, color, t: 0, life, dx: rand(-20, 20) }); }
+function crumbs(x: number, y: number, r: number, color: string, n: number) {
+  for (let i = 0; i < n; i++) {
+    const a = rand(0, TAU), v = rand(1, 4) * r;
+    G.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: r * rand(0.08, 0.2), color: Math.random() < 0.5 ? color : '#f5c46b', t: 0, life: rand(0.4, 0.8) });
+  }
+}
+function record(type: ItemType) {
+  const e = G.eaten[type.name] || (G.eaten[type.name] = { n: 0, u: type.unit });
+  e.n++; G.order = [type.name, ...G.order.filter(n => n !== type.name)].slice(0, 20);
+}
+
+// ---------- 충돌 결과 ----------
+function eat(o: Item) {
+  const p = G.pig, st = STAGES[G.stage], big = o.r / p.r, U = view.U;
+  p.r = Math.min(st.boss ? S1 : Infinity, Math.sqrt(p.r * p.r + GROW_K * o.r * o.r));
+  record(o.type);
+  if (!G.stageBest || o.r > G.stageBest.r) G.stageBest = { name: o.type.name, r: o.r };
+  const px = (18 + big * 26) * U;
+  if (o.type.msg && Math.random() < 0.7) pop(o.x, o.y, o.type.msg, px * 1.1, '#ffe14d', 1.2);
+  else pop(o.x, o.y, pick(EAT_WORDS), px);
+  pop(o.x, o.y + o.r, '+' + o.type.name, 13 * U, 'rgba(255,255,255,.85)', 0.8);
+  crumbs(o.x, o.y, o.r, o.color, 6 + ((big * 10) | 0));
+  G.shake = Math.max(G.shake, big * big * 22 * U);
+  p.sq = -0.12 - big * 0.25; p.sqv = 0;
+  SND.eat(big > 0.6);
+}
+function spawnBoss() {
+  const b = STAGES[G.stage].boss!, a = rand(0, TAU), d = viewR() * 0.8;
+  const o = makeItem(b, b.size, G.pig.x + Math.cos(a) * d, G.pig.y + Math.sin(a) * d);
+  o.boss = true; o.hp = b.hp; o.rot = 0; G.boss = o; G.items.push(o); G.bossSpawned = true;
+  G.banner = { text: `⚠ 보스 출현: ${b.name} ⚠`, t: 2.6, boss: true };
+  SND.siren(); G.shake = 14 * view.U;
+}
+function biteBoss(o: Item, nx: number, ny: number) {
+  const p = G.pig, U = view.U, type = o.type as BossType;
+  if (o.inv > 0) return;
+  o.hp--; o.r *= 0.93; o.inv = 0.4; o.hit = 0.3;
+  p.vx = -nx * pigSpeed() * 1.3; p.vy = -ny * pigSpeed() * 1.3; p.sq = -0.3; p.sqv = 0;
+  crumbs(o.x - nx * o.r * 0.6, o.y - ny * o.r * 0.6, o.r * 0.5, o.color, 16);
+  G.shake = 16 * U; SND.eat(true);
+  if (type.kind === 'burn') { pop(p.x, p.y - p.r, '앗뜨거', 30 * U, '#ff5a1a'); p.flash = 1; SND.hot(); }
+  else pop(o.x, o.y, pick(BOSS_BITE), 34 * U, '#ffe14d');
+  if (o.hp <= 0) {
+    G.items.splice(G.items.indexOf(o), 1); G.boss = null; record(type);
+    G.stageBest = { name: type.name, r: o.r };
+    pop(o.x, o.y, type.msg || '꿀꺽', 64 * U, type.kind === 'burn' ? '#ff5a1a' : '#ffe14d', 1.8);
+    crumbs(o.x, o.y, o.r, o.color, 50); G.shake = 34 * U;
+    if (type.kind === 'gravity') { G.bh = { x: o.x, y: o.y, t: 0 }; G.state = 'bh'; SND.suck(); emit(); }
+    else G.clearTimer = 1.1;
+  }
+}
+function bump(o: Item, nx: number, ny: number, d: number) {
+  const p = G.pig, over = p.r + o.r * 0.85 - d;
+  p.x -= nx * over; p.y -= ny * over;
+  if (p.stun > 0) return;
+  const sp = pigSpeed(); p.vx = -nx * sp * 1.6; p.vy = -ny * sp * 1.6; p.stun = 0.55; p.sq = 0.3; p.sqv = 0;
+  o.hit = 0.25; G.shake = Math.max(G.shake, 8 * view.U);
+  pop(p.x, p.y - p.r, pick(BUMP_WORDS), 24 * view.U, '#ff8a8a'); SND.bump();
+}
+
+// ---------- 매 프레임 ----------
+export function updatePlay(dt: number) {
+  const p = G.pig, st = STAGES[G.stage], sp = pigSpeed(), { keys, ptr } = input;
+  let dx = (keys.right ? 1 : 0) - (keys.left ? 1 : 0), dy = (keys.down ? 1 : 0) - (keys.up ? 1 : 0), want = 0;
+  if (dx || dy) { const l = Math.hypot(dx, dy); dx /= l; dy /= l; want = 1; }
+  else if (ptr.active) { // 마우스/터치 따라가기
+    const wx = (ptr.x - view.W / 2) / G.cam.z + G.cam.x - p.x, wy = (ptr.y - view.H / 2) / G.cam.z + G.cam.y - p.y, d = Math.hypot(wx, wy);
+    if (d > p.r * 0.3) { dx = wx / d; dy = wy / d; want = Math.min(1, d / (p.r * 2.5)); }
+  }
+  if (p.stun > 0) { p.stun -= dt; want = 0; }
+  const a = 1 - Math.exp(-dt * (p.stun > 0 ? 3 : 10));
+  p.vx += (dx * sp * want - p.vx) * a; p.vy += (dy * sp * want - p.vy) * a;
+  if (G.boss && (G.boss.type as BossType).kind === 'gravity') { // 블랙홀 중력
+    const b = G.boss, gx = b.x - p.x, gy = b.y - p.y, d = Math.hypot(gx, gy) || 1, f = sp * 1.6 * clamp(1 - d / (viewR() * 1.6), 0, 1);
+    p.vx += (gx / d) * f * dt; p.vy += (gy / d) * f * dt;
+  }
+  p.x += p.vx * dt; p.y += p.vy * dt;
+  if (Math.abs(p.vx) > sp * 0.1) p.face = p.vx > 0 ? 1 : -1;
+  p.sqv += (-320 * p.sq - 12 * p.sqv) * dt; p.sq += p.sqv * dt; // 말랑 스프링
+  if (p.flash > 0) p.flash -= dt * 1.5;
+
+  const vr = viewR();
+  for (let i = G.items.length - 1; i >= 0; i--) {
+    const o = G.items[i];
+    if (!o) continue;
+    if (o.hit > 0) o.hit -= dt;
+    let ox = o.x - p.x, oy = o.y - p.y, d = Math.hypot(ox, oy) || 0.001;
+    if (!o.boss && d > vr * 2.6) { G.items.splice(i, 1); continue; }
+    if (o.boss) {
+      const kind = (o.type as BossType).kind;
+      o.inv -= dt;
+      if (kind === 'flee') {
+        const v = d < vr * 0.75 ? sp * 0.55 : sp * 0.15;
+        o.x += (ox / d) * v * dt + Math.cos(G.t * 1.7) * v * 0.3 * dt; o.y += (oy / d) * v * dt + Math.sin(G.t * 1.3) * v * 0.3 * dt;
+        o.rot = Math.sin(G.t * 3) * 0.1;
+      } else if (kind === 'burn') {
+        if (Math.random() < 0.5) G.parts.push({ x: o.x + rand(-1, 1) * o.r, y: o.y + rand(-1, 1) * o.r, vx: rand(-1, 1) * o.r, vy: -o.r * rand(0.5, 1.5), r: o.r * rand(0.05, 0.12), color: pick(['#ff9a1a', '#ffd000', '#ff4a1a']), t: 0, life: 0.7 });
+        if (d > vr * 1.2) { o.x -= (ox / d) * sp * 0.3 * dt; o.y -= (oy / d) * sp * 0.3 * dt; }
+      } else {
+        for (const q of G.items) if (!q.boss) { // 주변 물체를 빨아들임
+          const gx = o.x - q.x, gy = o.y - q.y, gd = Math.hypot(gx, gy) || 1;
+          if (gd < o.r * 6) {
+            const v = sp * 0.8 * (1 - gd / (o.r * 6));
+            q.x += ((gx / gd) * v - (gy / gd) * v * 0.8) * dt; q.y += ((gy / gd) * v + (gx / gd) * v * 0.8) * dt;
+            if (gd < o.r * 0.6) q.dead = true;
+          }
+        }
+      }
+      ox = o.x - p.x; oy = o.y - p.y; d = Math.hypot(ox, oy) || 0.001;
+      if (d < p.r + o.r * 0.8) { biteBoss(o, ox / d, oy / d); if (G.state !== 'play') return; }
+      continue;
+    }
+    if (o.dead) { crumbs(o.x, o.y, o.r, o.color, 4); G.items.splice(i, 1); continue; }
+    if (o.type.move) {
+      let v = o.r * o.type.move * 1.2;
+      if (o.r < p.r * 0.9 && d < p.r * 5) { o.heading = Math.atan2(oy, ox); v *= 1.3; } // 도망
+      else o.heading += rand(-1, 1) * dt * 2;
+      o.vx = Math.cos(o.heading) * v; o.vy = Math.sin(o.heading) * v; o.x += o.vx * dt; o.y += o.vy * dt; o.flip = o.vx > 0;
+      ox = o.x - p.x; oy = o.y - p.y; d = Math.hypot(ox, oy) || 0.001;
+    }
+    if (o.r < p.r * 0.9) { if (d < p.r + o.r * 0.2) { G.items.splice(i, 1); eat(o); } }
+    else if (d < p.r + o.r * 0.85) bump(o, ox / d, oy / d, d);
+  }
+  let n = 0; for (const o of G.items) if (!o.boss) n++;
+  for (; n < ITEM_TARGET; n++) spawnItem(false);
+
+  if (st.boss) { if (!G.bossSpawned && p.r >= S1 - 0.01) spawnBoss(); }
+  else if (p.r >= S1 && !G.clearTimer) G.clearTimer = 0.5;
+  if (G.clearTimer > 0) { G.clearTimer -= dt; if (G.clearTimer <= 0) startTransition(); }
+
+  G.saveT -= dt; if (G.saveT <= 0) { G.saveT = 3; writeSave(); }
+  updateCam(dt);
+}
+function updateCam(dt: number) {
+  const p = G.pig, k = 1 - Math.exp(-dt * 8);
+  G.cam.x += (p.x - G.cam.x) * k; G.cam.y += (p.y - G.cam.y) * k;
+  G.cam.z += (targetZoom() - G.cam.z) * (1 - Math.exp(-dt * 2.2)); // 부드러운 줌아웃
+}
+export function updateFx(dt: number) {
+  G.shake *= Math.exp(-dt * 9);
+  for (let i = G.parts.length - 1; i >= 0; i--) { const q = G.parts[i]; q.t += dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vx *= 0.92; q.vy *= 0.92; if (q.t > q.life) G.parts.splice(i, 1); }
+  for (let i = G.pops.length - 1; i >= 0; i--) { const q = G.pops[i]; q.t += dt; if (q.t > q.life) G.pops.splice(i, 1); }
+  if (G.banner) { G.banner.t -= dt; if (G.banner.t <= 0) G.banner = null; }
+}
+
+// ---------- 단계 전환 / 엔딩 / 컷씬 ----------
+export function startTransition() {
+  const st = STAGES[G.stage], { W, H, U } = view;
+  if (G.stage >= STAGES.length - 1) { startEnding(); return; }
+  const cx = W / 2 + (G.pig.x - G.cam.x) * G.cam.z, cy = H / 2 + (G.pig.y - G.cam.y) * G.cam.z;
+  const rays: [number, number][][] = [];
+  for (let i = 0; i < 16; i++) { // 화면 깨짐 금
+    let a = (i / 16) * TAU + rand(-0.15, 0.15), x = cx, y = cy; const pts: [number, number][] = [[x, y]];
+    for (let k = 0; k < 14; k++) { a += rand(-0.35, 0.35); const l = rand(30, 90) * U; x += Math.cos(a) * l; y += Math.sin(a) * l; pts.push([x, y]); }
+    rays.push(pts);
+  }
+  const news = [`[속보] 정체불명의 통돼지, ${G.stageBest?.name ?? '무언가'} 섭취`, ...st.news.map(n => '[속보] ' + n)].join('   ◆   ');
+  G.tr = { t: 0, rays, caption: st.caption ?? '', title: `${G.stage + 1}단계 클리어!`, next: STAGES[G.stage + 1].name, news };
+  G.state = 'tr'; G.shake = 30 * U; SND.crack(); setTimeout(() => SND.clear(), 350); emit();
+}
+export function endTransition() { G.tr = null; G.stage++; startStage(true); }
+export function startEnding() {
+  G.state = 'end'; G.items = []; G.boss = null;
+  G.end = { t: 0, burped: false, total: Object.values(G.eaten).reduce((s, e) => s + e.n, 0) };
+  writeSave(); emit();
+}
+function startCut(lines: [number, string][], done: () => void) { G.cut = { lines, i: 0, t: 0, done }; G.state = 'cut'; emit(); }
+export const cutText = () => (G.cut ? G.cut.lines[G.cut.i][1] : '');
+export const CUT_CPS = 28;
+export const END_CPS = 20;
+
+/** 클릭/스페이스: 컷씬 넘기기, 전환 스킵, 엔딩 진행 */
+export function advance() {
+  if (G.state === 'cut' && G.cut) {
+    const c = G.cut, len = [...cutText()].length;
+    if (c.t * CUT_CPS < len) { c.t = len / CUT_CPS + 0.01; return; } // 타이핑 중이면 먼저 완성
+    c.i++; c.t = 0;
+    if (c.i >= c.lines.length) { G.cut = null; c.done(); }
+    emit();
+  } else if (G.state === 'tr' && G.tr) { if (G.tr.t > 1.0) endTransition(); }
+  else if (G.state === 'end' && G.end) {
+    const e = G.end; if (e.t < 3.2) return;
+    const len = [...ENDING_LINE].length;
+    if ((e.t - 3.2) * END_CPS < len) { e.t = 3.2 + len / END_CPS + 0.01; return; }
+    G.loop++; G.stage = 0; G.pig.r = S0; G.end = null; writeSave();
+    startCut([[0, `${G.loop}회차. 다시 주방 웍 앞. 돼지가 조금 더 빨라졌다. 꿀.`]], () => startStage(true));
+  }
+}
+
+// ---------- 메뉴 액션 (features 가 호출) ----------
+export function newGame() {
+  Object.assign(G, { stage: 0, loop: 1, eaten: {}, order: [], started: false }); G.pig.r = S0;
+  removeKey(SAVE_KEY);
+  startCut(OPENING, () => startStage(true));
+}
+export function continueGame() {
+  const s = loadSave(); if (!s) { newGame(); return; }
+  Object.assign(G, { stage: s.stage, loop: s.loop, eaten: s.eaten, order: s.order }); G.pig.r = s.r;
+  startStage(false);
+}
+export function skipCut() { if (G.cut) { const d = G.cut.done; G.cut = null; d(); emit(); } }
+export function toggleSound() { SND.unlock(); SND.on = !SND.on; writeSave(); emit(); }
+export function initFromSave() { const s = loadSave(); if (s) SND.on = s.sound; emit(); }

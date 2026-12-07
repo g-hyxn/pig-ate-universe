@@ -1,0 +1,95 @@
+/** 캔버스 연결, 입력, 메인 루프. mountGame() 은 정리 함수를 돌려준다 (React useEffect 용). */
+import { STAGES } from '@/entities/stage';
+import { S1 } from '@/shared/config';
+import { SND, clamp } from '@/shared/lib';
+import { bindCanvas } from '@/shared/ui/sprites';
+import { CUT_CPS, DEBUG, G, advance, cutText, emit, endTransition, initFromSave, input, startEnding, startTransition, updateFx, updatePlay, view, writeSave } from './engine';
+import { renderBH, renderCut, renderEnding, renderOverlay, renderTitle, renderTransition, renderWorld } from './render';
+
+const KEYMAP: Record<string, keyof typeof input.keys> = {
+  ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down',
+};
+
+export function mountGame(cv: HTMLCanvasElement) {
+  const ctx = cv.getContext('2d')!;
+  bindCanvas(ctx);
+  const resize = () => {
+    view.DPR = Math.min(window.devicePixelRatio || 1, 3); view.W = window.innerWidth; view.H = window.innerHeight;
+    cv.width = Math.round(view.W * view.DPR); cv.height = Math.round(view.H * view.DPR);
+    cv.style.width = view.W + 'px'; cv.style.height = view.H + 'px';
+    view.U = clamp(Math.min(view.W, view.H) / 700, 0.55, 1.3);
+  };
+  resize();
+
+  const { ptr, keys } = input;
+  const setPtr = (e: PointerEvent) => { ptr.x = e.clientX; ptr.y = e.clientY; };
+  const onDown = (e: PointerEvent) => { e.preventDefault(); setPtr(e); ptr.active = true; if (G.state !== 'play' && G.state !== 'title') advance(); };
+  const onMove = (e: PointerEvent) => { setPtr(e); if (e.pointerType === 'mouse') ptr.active = true; };
+  const onUp = (e: PointerEvent) => { if (e.pointerType !== 'mouse') ptr.active = false; };
+  const onCancel = () => { ptr.active = false; };
+  const unlock = () => SND.unlock(); // AudioContext 는 첫 입력 때 생성
+  const onKey = (e: KeyboardEvent) => {
+    if (KEYMAP[e.code]) { keys[KEYMAP[e.code]] = true; ptr.active = false; e.preventDefault(); }
+    if ((e.code === 'Space' || e.code === 'Enter') && G.state !== 'title') { advance(); e.preventDefault(); }
+    if (DEBUG && G.state === 'play') { // ?debug: G 성장, N 다음 단계, K 보스 마무리
+      if (e.code === 'KeyG') G.pig.r = Math.min(STAGES[G.stage].boss ? S1 : Infinity, G.pig.r * 1.25);
+      if (e.code === 'KeyN') startTransition();
+      if (e.code === 'KeyK' && G.boss) { G.boss.hp = 1; G.boss.inv = 0; G.pig.x = G.boss.x - G.boss.r; G.pig.y = G.boss.y; }
+    }
+  };
+  const onKeyUp = (e: KeyboardEvent) => { if (KEYMAP[e.code]) keys[KEYMAP[e.code]] = false; };
+  const onHide = () => { if (document.hidden && G.state === 'play') writeSave(); };
+
+  window.addEventListener('resize', resize);
+  window.addEventListener('pointerdown', unlock, true);
+  window.addEventListener('keydown', unlock, true);
+  window.addEventListener('keydown', onKey);
+  window.addEventListener('keyup', onKeyUp);
+  cv.addEventListener('pointerdown', onDown);
+  cv.addEventListener('pointermove', onMove);
+  cv.addEventListener('pointerup', onUp);
+  cv.addEventListener('pointercancel', onCancel);
+  document.addEventListener('mouseleave', onCancel);
+  document.addEventListener('visibilitychange', onHide);
+  if (DEBUG) (window as unknown as Record<string, unknown>).__pig = { G, advance, startTransition, startEnding };
+
+  initFromSave();
+  let last = performance.now(), hudT = 0, raf = 0;
+  const frame = (now: number) => {
+    const dt = Math.min(0.05, (now - last) / 1000); last = now; G.t += dt;
+    ctx.setTransform(view.DPR, 0, 0, view.DPR, 0, 0);
+    if (G.state === 'title') renderTitle();
+    else if (G.state === 'cut' && G.cut) {
+      const c = G.cut, before = Math.floor(c.t * CUT_CPS); c.t += dt;
+      if (Math.floor(c.t * CUT_CPS) > before && before < [...cutText()].length && before % 2 === 0) SND.type();
+      renderCut();
+    } else if (G.state === 'play') {
+      updatePlay(dt); updateFx(dt); renderWorld();
+      if (G.state === 'play') renderOverlay();
+    } else if (G.state === 'tr' && G.tr) { G.tr.t += dt; updateFx(dt); renderTransition(); if (G.tr.t > 6) endTransition(); }
+    else if (G.state === 'bh' && G.bh) { G.bh.t += dt; updateFx(dt); renderBH(); if (G.bh.t > 3.2) startEnding(); }
+    else if (G.state === 'end' && G.end) {
+      const e = G.end; e.t += dt;
+      if (!e.burped && e.t > 1.6) { e.burped = true; SND.burp(); }
+      renderEnding();
+    }
+    hudT -= dt; if (hudT <= 0 && G.state === 'play') { hudT = 0.1; emit(); } // HUD 10Hz
+    raf = requestAnimationFrame(frame);
+  };
+  raf = requestAnimationFrame(frame);
+
+  return () => {
+    cancelAnimationFrame(raf);
+    window.removeEventListener('resize', resize);
+    window.removeEventListener('pointerdown', unlock, true);
+    window.removeEventListener('keydown', unlock, true);
+    window.removeEventListener('keydown', onKey);
+    window.removeEventListener('keyup', onKeyUp);
+    cv.removeEventListener('pointerdown', onDown);
+    cv.removeEventListener('pointermove', onMove);
+    cv.removeEventListener('pointerup', onUp);
+    cv.removeEventListener('pointercancel', onCancel);
+    document.removeEventListener('mouseleave', onCancel);
+    document.removeEventListener('visibilitychange', onHide);
+  };
+}
