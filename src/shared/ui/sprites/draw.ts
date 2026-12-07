@@ -9,7 +9,7 @@ import { bindCanvas, blob, ctx, ell, emoji, font, outlined, rrect } from './canv
 import { TEXTURE_SIZE, texture } from './textures';
 
 /** 단계 데이터 외에 연출에서 쓰는 이모지 (미리 로드) */
-export const EXTRA_EMOJI = ['🐖', '🔥', '🍎', '💫', '🧊', '🥶', '❄️', '🥦', '🍦', '🐟', '🍗', '💨', '🌞', '🪐', '🍳', '✨', '💥', '🌶️', '🍊', '🐫', '🍰', '🧲', '💦', '⭐', '🌍', '👀', '🍕'];
+export const EXTRA_EMOJI = ['🐖', '🔥', '💫', '🧊', '🥶', '❄️', '🥦', '🍦', '🐟', '🍗', '💨', '🌞', '🪐', '🍳', '✨', '💥', '🌶️', '🍊', '🐫', '🍰', '🧲', '💦', '⭐', '🌍', '👀', '🍕'];
 /** 매 프레임 움직이는 그림 (스티커로 굽지 않음) */
 const LIVE = new Set(['sun', 'blackhole']);
 /** 구운 스티커를 천천히 돌려서 살아 있는 느낌만 (매 프레임 점 수백 개 찍는 대신) */
@@ -167,7 +167,7 @@ export function prebakeItems() {
   bindCanvas(prev);
 }
 
-/** 통돼지 구이 (입에 사과, 등에 불꽃). face: 1 오른쪽 / -1 왼쪽 */
+/** 통돼지 구이 (등에 불꽃). face: 1 오른쪽 / -1 왼쪽 */
 export function drawPig(p: PigPose, t: number) {
   ctx.save(); ctx.translate(p.x, p.y); const s = p.r / 50; ctx.scale(s, s);
   const moving = Math.hypot(p.vx, p.vy) > p.r * 0.3;
@@ -179,7 +179,6 @@ export function drawPig(p: PigPose, t: number) {
     emoji('🔥', 8, -40 - Math.sin(t * 12) * 2, 30 + Math.sin(t * 17) * 3);
     drawSticker(ctx, 'pig', 0, 0, 118);
     if (p.flash > 0) { ctx.globalAlpha = Math.min(0.6, p.flash); ell(0, 0, 50, 34, '#ff2a00'); ctx.globalAlpha = 1; }
-    emoji('🍎', -50, 8, 24);
     if (p.stun > 0) for (let i = 0; i < 3; i++) { const a = t * 6 + (i * TAU) / 3; emoji('💫', -10 + Math.cos(a) * 30, -52 + Math.sin(a) * 8, 18); }
     ctx.restore();
     return;
@@ -213,10 +212,8 @@ export function drawPig(p: PigPose, t: number) {
   if (p.stun > 0) { ctx.font = font(16); ctx.fillStyle = '#3a1404'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('@', 32, -12); }
   else { ctx.beginPath(); ctx.arc(32, -10, 6, Math.PI + 0.3, TAU - 0.3); ctx.stroke(); }
   ell(36, 4, 7, 5, 'rgba(255,90,90,.35)');
-  // 코 + 사과
+  // 코
   ell(50, 0, 10, 13, '#e08a52'); ell(53, -4, 2.2, 3, '#5a1f06'); ell(53, 4, 2.2, 3, '#5a1f06');
-  ell(54, 20, 12, 11, '#e3262f'); ell(50, 16, 4, 3, 'rgba(255,255,255,.5)');
-  ctx.beginPath(); ctx.moveTo(56, 9); ctx.quadraticCurveTo(64, 2, 66, 8); ctx.fillStyle = '#3c9a2f'; ctx.fill();
   // 불꽃
   emoji('🔥', -6, -46 - Math.sin(t * 12) * 2, 30 + Math.sin(t * 17) * 3);
   if (p.stun > 0) for (let i = 0; i < 3; i++) { const a = t * 6 + (i * TAU) / 3; emoji('💫', 10 + Math.cos(a) * 30, -60 + Math.sin(a) * 8, 16); }
