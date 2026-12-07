@@ -1,39 +1,95 @@
+import { emojiFile } from '@/shared/ui/sprites';
 import type { HudSnapshot } from '../model/engine';
 
-const outline = 'text-outline';
+const ICON_BASE = `${process.env.NEXT_PUBLIC_BASE_PATH || ''}/sprites/twemoji/`;
+const panel = 'rounded-2xl border border-white/15 bg-black/45 shadow-[0_6px_24px_rgba(0,0,0,.35)] backdrop-blur-md';
 
-/** 상단: 단계 이름, 진행 바, 크기/남은 양, 보스 체력. 왼쪽: 먹은 것 기록 */
+function Icon({ emoji }: { emoji: string }) {
+  if (!emoji) return <span className="grid size-6 place-items-center rounded-full bg-amber-400/80 text-xs">🍽</span>;
+  // eslint-disable-next-line @next/next/no-img-element -- 정적 export 라 next/image 최적화 불가, 작은 SVG
+  return <img src={ICON_BASE + emojiFile(emoji)} alt="" className="size-6 drop-shadow" draggable={false} />;
+}
+
+/** 상단: 단계·진행·크기 카드, 체력, 보스. 왼쪽: 먹은 것. 오른쪽: 콤보 */
 export function Hud({ s }: { s: HudSnapshot }) {
+  const hpRatio = s.hp / s.hpMax, low = hpRatio < 0.3;
   return (
-    <>
-      <div className="pointer-events-none fixed inset-x-0 top-2 z-10 flex flex-col items-center gap-1.5 px-16 text-center">
-        <div className={`${outline} text-lg font-black text-yellow-300 sm:text-2xl`}>{s.stageLabel}</div>
-        <div className="h-4 w-full max-w-md overflow-hidden rounded-full bg-black/55 p-0.5">
-          <div
-            className="h-full rounded-full bg-pig-pink transition-[width] duration-150"
-            style={{ width: `${Math.max(2, s.progress * 100)}%` }}
-          />
+    <div className="pointer-events-none fixed inset-0 z-10 text-white select-none">
+      {/* 단계 + 진행 */}
+      <div className="absolute inset-x-0 top-2 flex flex-col items-center gap-1.5 px-[64px]">
+        <div className={`${panel} w-full max-w-md px-3.5 py-2.5`}>
+          <div className="flex items-center gap-2">
+            <span className="rounded-lg bg-pig-yellow px-2 py-0.5 font-display text-sm text-black">{s.stageNo}단계</span>
+            <span className="font-display text-lg tracking-tight sm:text-xl">{s.stageName}</span>
+            {s.loop > 1 && <span className="ml-auto rounded-md bg-fuchsia-500/80 px-1.5 text-xs">{s.loop}회차</span>}
+          </div>
+          <div className="relative mt-2 h-3 overflow-hidden rounded-full bg-white/15">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-pig-pink via-orange-400 to-yellow-300 transition-[width] duration-200"
+              style={{ width: `${Math.max(3, s.progress * 100)}%` }}
+            />
+            <div className="absolute inset-x-0 top-0 h-1/2 rounded-full bg-white/25" />
+          </div>
+          <div className="mt-1.5 flex justify-between text-xs sm:text-sm">
+            <span>크기 <b className="font-display text-yellow-200">{s.sizeText}</b></span>
+            <span className="text-white/80">{s.remainText}</span>
+          </div>
         </div>
-        <div className={`${outline} text-sm font-black text-white sm:text-base`}>
-          크기 {s.sizeText} · {s.remainText}
+
+        {/* 체력 */}
+        <div className={`${panel} flex w-full max-w-md items-center gap-2 px-3 py-1.5 ${low ? 'animate-shake border-red-500/70' : ''}`}>
+          <span className={`text-base ${low ? 'animate-pulse' : ''}`}>❤️</span>
+          <div className="relative h-2.5 flex-1 overflow-hidden rounded-full bg-white/15">
+            <div
+              className={`h-full rounded-full transition-[width] duration-200 ${low ? 'bg-red-500' : 'bg-gradient-to-r from-rose-500 to-pink-400'}`}
+              style={{ width: `${hpRatio * 100}%` }}
+            />
+          </div>
+          <span className="w-12 text-right font-display text-sm tabular-nums">{s.fainted ? '기절' : s.hp}</span>
         </div>
+
+        {/* 보스 */}
         {s.boss && (
-          <div className="flex flex-col items-center gap-1">
-            <div className={`${outline} text-sm font-black text-red-400`}>BOSS {s.boss.name}</div>
-            <div className="flex gap-1.5">
+          <div className={`${panel} flex w-full max-w-md items-center gap-2 border-red-500/60 bg-red-950/60 px-3 py-1.5`}>
+            <span className="font-display text-sm text-red-300">BOSS</span>
+            <span className="font-display text-sm">{s.boss.name}</span>
+            <div className="ml-auto flex gap-1">
               {Array.from({ length: s.boss.max }, (_, i) => (
-                <span key={i} className={`size-3.5 rounded-full border-2 border-black ${i < s.boss!.hp ? 'bg-red-500' : 'bg-black/40'}`} />
+                <span key={i} className={`h-2.5 w-5 rounded-sm ${i < s.boss!.hp ? 'bg-red-500 shadow-[0_0_6px_rgba(255,60,60,.8)]' : 'bg-white/15'}`} />
               ))}
             </div>
           </div>
         )}
       </div>
-      <div className={`pointer-events-none fixed left-3 z-10 flex flex-col gap-0.5 text-xs font-black text-white sm:text-sm ${s.boss ? 'top-40' : 'top-28'}`}>
-        <div className={outline}>🍽 먹은 것</div>
-        {s.eaten.map((e, i) => (
-          <div key={e.name} className={`${outline} ${i >= 4 ? 'hidden sm:block' : ''}`}>{e.text}</div>
-        ))}
-      </div>
-    </>
+
+      {/* 먹은 것 */}
+      {s.eaten.length > 0 && (
+        <div className={`${panel} absolute bottom-3 left-3 w-44 px-3 py-2 sm:top-[190px] sm:bottom-auto`}>
+          <div className="mb-1 font-display text-sm text-yellow-200">먹은 것</div>
+          <ul className="flex flex-col gap-1">
+            {s.eaten.map((e, i) => (
+              <li key={e.name} className={`flex items-center gap-2 text-sm ${i >= 3 ? 'hidden sm:flex' : ''}`}>
+                <Icon emoji={e.emoji} />
+                <span className="truncate">{e.name}</span>
+                <span className="ml-auto font-display tabular-nums text-yellow-200">{e.n}<span className="ml-0.5 text-xs text-white/70">{e.unit}</span></span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* 콤보 */}
+      {s.combo >= 2 && (
+        <div className="absolute top-[150px] right-3 flex flex-col items-end sm:top-20">
+          <div key={s.combo} className="animate-pop font-display text-5xl leading-none text-cyan-300 [text-shadow:0_3px_0_#000,0_0_18px_rgba(125,249,255,.6)]">
+            {s.combo}
+          </div>
+          <div className="font-display text-sm text-white [text-shadow:0_2px_0_#000]">콤보{s.combo >= 10 ? '!! 미쳤다' : '!'}</div>
+          <div className="mt-1 h-1.5 w-20 overflow-hidden rounded-full bg-black/40">
+            <div className="h-full bg-cyan-300" style={{ width: `${s.comboLeft * 100}%` }} />
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

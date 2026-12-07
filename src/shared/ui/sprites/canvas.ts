@@ -6,7 +6,16 @@ import { drawSticker } from './assets';
 export let ctx!: CanvasRenderingContext2D;
 export function bindCanvas(c: CanvasRenderingContext2D) { ctx = c; }
 
-export const font = (px: number, w = 900) => `${w} ${px}px ${FONT}`;
+/** 캔버스 글꼴. setWebFonts() 로 페이지의 웹폰트(CSS 변수)를 연결하기 전엔 시스템 글꼴 */
+const fonts = { display: FONT, body: FONT, web: false };
+export function setWebFonts(display: string, body: string) {
+  if (display) fonts.display = `${display}, ${FONT}`;
+  if (body) fonts.body = `${body}, ${FONT}`;
+  fonts.web = !!(display || body);
+}
+/** w >= 900 이면 굵은 제목 글꼴, 아니면 본문 글꼴 */
+export const font = (px: number, w = 900) =>
+  w >= 900 ? `${fonts.web ? 400 : 900} ${px}px ${fonts.display}` : `${fonts.web ? 400 : w} ${px}px ${fonts.body}`;
 
 export function emoji(ch: string, x: number, y: number, px: number) {
   if (drawSticker(ctx, ch, x, y, px)) return; // Twemoji 스티커가 있으면 그걸로

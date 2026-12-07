@@ -1,7 +1,8 @@
 @import 'tailwindcss';
 
-@theme {
-  --font-sans: 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', system-ui, sans-serif;
+@theme inline {
+  --font-sans: var(--font-jua), 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', system-ui, sans-serif;
+  --font-display: var(--font-black-han), 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
   --color-pig-yellow: #ffd23f;
   --color-pig-pink: #ff6fa3;
 }
@@ -19,4 +20,18 @@
 @utility text-outline {
   -webkit-text-stroke: 4px #000;
   paint-order: stroke fill;
+}
+
+@theme {
+  --animate-pop: pop 0.28s cubic-bezier(0.2, 1.6, 0.4, 1);
+  --animate-shake: shake 0.5s ease-in-out infinite;
+  @keyframes pop {
+    0% { transform: scale(1.6); }
+    100% { transform: scale(1); }
+  }
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-2px); }
+    75% { transform: translateX(2px); }
+  }
 }

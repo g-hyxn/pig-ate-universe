@@ -2,7 +2,7 @@
 import { STAGES } from '@/entities/stage';
 import { S1 } from '@/shared/config';
 import { SND, clamp } from '@/shared/lib';
-import { EXTRA_EMOJI, afterLoad, bindCanvas, loadSprites, prebakeItems, texture } from '@/shared/ui/sprites';
+import { EXTRA_EMOJI, afterLoad, bindCanvas, loadSprites, prebakeItems, texture, setWebFonts } from '@/shared/ui/sprites';
 import { CUT_CPS, DEBUG, G, advance, cutText, emit, endTransition, initFromSave, input, startEnding, startTransition, updateFx, updatePlay, view, writeSave } from './engine';
 import { renderBH, renderCut, renderEnding, renderOverlay, renderTitle, renderTransition, renderWorld } from './render';
 
@@ -14,6 +14,11 @@ const KEYMAP: Record<string, keyof typeof input.keys> = {
 export function mountGame(cv: HTMLCanvasElement) {
   const ctx = cv.getContext('2d')!;
   bindCanvas(ctx);
+  // layout 의 next/font 가 심어둔 CSS 변수에서 실제 글꼴 이름을 읽어 캔버스에도 사용
+  const css = getComputedStyle(document.documentElement);
+  const display = css.getPropertyValue('--font-black-han').trim(), body = css.getPropertyValue('--font-jua').trim();
+  setWebFonts(display, body);
+  if (document.fonts) [display, body].filter(Boolean).forEach(f => void document.fonts.load(`40px ${f}`, '돼지가 우주를 먹었다 꿀냠바삭 0123456789').catch(() => {}));
   afterLoad(() => {
     prebakeItems();
     // 배경 텍스처도 타이틀 화면에서 미리 하나씩 (단계 시작 때 멈칫 방지)
