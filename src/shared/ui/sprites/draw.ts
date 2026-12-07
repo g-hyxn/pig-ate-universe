@@ -4,7 +4,14 @@
  * 나중에 이미지로 바꾸려면 ITEM_SPRITES[id] 를 drawImage 하는 함수로 교체하면 끝.
  */
 import { TAU, clamp, rand } from '@/shared/lib';
-import { blob, ctx, ell, emoji, font, outlined, rrect, windows } from './canvas';
+import { bakeDrawing, drawSticker, sticker } from './assets';
+import { bindCanvas, blob, ctx, ell, emoji, font, outlined, rrect } from './canvas';
+import { TEXTURE_SIZE, texture } from './textures';
+
+/** 단계 데이터 외에 연출에서 쓰는 이모지 (미리 로드) */
+export const EXTRA_EMOJI = ['🐖', '🔥', '🍎', '💫', '🧊', '🥶', '❄️', '🥦', '🍦', '🐟', '🍗', '💨', '🌞', '🪐', '🍳', '✨', '💥', '🌶️', '🍊', '🐫', '🍰', '🧲', '💦', '⭐', '🌍', '👀', '🍕'];
+/** 매 프레임 움직이는 그림 (스티커로 굽지 않음) */
+const LIVE = new Set(['lotte', 'sun', 'blackhole', 'galaxy', 'cluster', 'quasar', 'nebula']);
 
 export interface SpriteItem { id: string; color: string; emoji: string; seed: number }
 export interface PigPose { x: number; y: number; r: number; vx: number; vy: number; face: number; sq: number; stun: number; flash: number }
@@ -12,9 +19,7 @@ export interface PatternStyle { pattern: 'tile' | 'wood' | 'road' | 'city' | 'wa
 type ItemDrawer = (o: SpriteItem, t: number) => void;
 
 function defaultItem(o: SpriteItem) {
-  ell(0, 6, 46, 46, 'rgba(0,0,0,.12)');
-  ctx.globalAlpha = 0.45; ell(0, 0, 46, 46, o.color); ctx.globalAlpha = 1;
-  emoji(o.emoji || '❓', 0, 4, 72);
+  emoji(o.emoji || '❓', 0, 0, 80);
 }
 
 const galaxy: ItemDrawer = (o, t) => {
@@ -39,23 +44,21 @@ export const ITEM_SPRITES: Record<string, ItemDrawer> = {
     ctx.fillStyle = '#c00'; ctx.font = font(12); ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillText('식용유', 0, 11);
   },
   microwave() {
-    rrect(-48, -32, 96, 64, 8, '#d4d9de', '#333'); rrect(-40, -24, 58, 48, 5, '#2a2f36');
-    ctx.globalAlpha = 0.35; ell(-11, 0, 14, 10, '#ffd36b'); ctx.globalAlpha = 1;
-    for (let i = 0; i < 3; i++) ell(32, -14 + i * 14, 4, 4, '#555');
+    const g = ctx.createLinearGradient(0, -34, 0, 34); g.addColorStop(0, '#f1f4f7'); g.addColorStop(1, '#b9c1c9');
+    rrect(-50, -34, 100, 68, 10, '#5f6b77'); rrect(-47, -31, 94, 62, 8); ctx.fillStyle = g; ctx.fill();
+    const w = ctx.createLinearGradient(-40, -24, 18, 24); w.addColorStop(0, '#3a4450'); w.addColorStop(1, '#14181d');
+    rrect(-41, -24, 60, 48, 6); ctx.fillStyle = w; ctx.fill();
+    ctx.globalAlpha = 0.5; ell(-11, 4, 16, 9, '#ffcf5c'); ctx.globalAlpha = 1;
+    ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.beginPath(); ctx.moveTo(-36, -20); ctx.lineTo(-20, -20); ctx.lineTo(-34, 10); ctx.closePath(); ctx.fill();
+    rrect(25, -24, 18, 14, 3, '#2a2f36'); ctx.fillStyle = '#5cff7a'; ctx.font = font(10); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('0:30', 34, -17);
+    for (let i = 0; i < 2; i++) ell(34, 2 + i * 14, 5, 5, '#7b8590');
   },
   fridge() {
-    rrect(-30, -50, 60, 100, 8, '#f3f6f9', '#5a6470');
-    ctx.fillStyle = '#5a6470'; ctx.fillRect(-30, -14, 60, 3); ctx.fillRect(18, -40, 4, 20); ctx.fillRect(18, -4, 4, 30);
-    emoji('🧲', -12, -32, 14);
-  },
-  elevator() {
-    rrect(-34, -48, 68, 96, 4, '#b8bec5', '#333');
-    ctx.fillStyle = '#8d949c'; ctx.fillRect(-28, -34, 27, 78); ctx.fillRect(1, -34, 27, 78);
-    ctx.fillStyle = '#f33'; ctx.font = font(16); ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillText('▲▼', 0, -38);
-  },
-  apt() {
-    rrect(-28, -50, 56, 100, 3, '#eadfca', '#6b5a44'); windows(-28, -44, 56, 92, 4, 9, '#6e8bb0');
-    ctx.fillStyle = '#4b9a5a'; ctx.font = font(13); ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillText('101', 0, -40);
+    const g = ctx.createLinearGradient(-30, 0, 30, 0); g.addColorStop(0, '#dfe7ee'); g.addColorStop(0.4, '#ffffff'); g.addColorStop(1, '#c3ced8');
+    rrect(-32, -52, 64, 104, 9, '#5a6470'); rrect(-29, -49, 58, 98, 7); ctx.fillStyle = g; ctx.fill();
+    ctx.fillStyle = '#8796a3'; ctx.fillRect(-29, -14, 58, 3);
+    rrect(17, -42, 5, 22, 2, '#7d8b98'); rrect(17, -6, 5, 34, 2, '#7d8b98');
+    emoji('🧲', -14, -34, 12); emoji('🍕', 0, 12, 12);
   },
   b63() {
     ctx.beginPath(); ctx.moveTo(-22, 50); ctx.lineTo(-14, -50); ctx.lineTo(14, -44); ctx.lineTo(22, 50); ctx.closePath();
@@ -78,11 +81,6 @@ export const ITEM_SPRITES: Record<string, ItemDrawer> = {
     ctx.beginPath(); ctx.moveTo(-48, 38); ctx.lineTo(0, -42); ctx.lineTo(48, 38); ctx.closePath(); ctx.fillStyle = '#e0c07a'; ctx.fill();
     ctx.beginPath(); ctx.moveTo(0, -42); ctx.lineTo(48, 38); ctx.lineTo(10, 38); ctx.closePath(); ctx.fillStyle = '#b8964f'; ctx.fill();
     emoji('🐫', -30, 34, 16);
-  },
-  jeju(o) {
-    blob(o.seed, 16, 44, 0.18, '#e8d9a0');
-    ctx.save(); ctx.scale(0.85, 0.8); blob(o.seed, 16, 44, 0.18, '#4f9a4a'); ctx.restore();
-    emoji('🍊', 0, 0, 36);
   },
   korea() {
     const pts = [[-8, -50], [18, -42], [30, -30], [22, -12], [26, 8], [24, 28], [12, 46], [-10, 44], [-14, 30], [-6, 16], [-18, 4], [-12, -12], [-26, -22], [-20, -36]];
@@ -112,12 +110,9 @@ export const ITEM_SPRITES: Record<string, ItemDrawer> = {
       ctx.rotate(TAU / 16); ctx.beginPath(); ctx.moveTo(-8, -44); ctx.lineTo(0, -60 - 6 * Math.sin(t * 8 + i)); ctx.lineTo(8, -44); ctx.fill();
     }
     ctx.restore();
-    const g = ctx.createRadialGradient(-10, -10, 4, 0, 0, 48); g.addColorStop(0, '#fff7b0'); g.addColorStop(0.5, '#ffd000'); g.addColorStop(1, '#ff8a00');
-    ell(0, 0, 48, 48, g);
-    ctx.strokeStyle = '#7a2a00'; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.moveTo(-22, -16); ctx.lineTo(-8, -10); ctx.moveTo(22, -16); ctx.lineTo(8, -10); ctx.stroke();
-    ell(-14, -2, 4, 5, '#7a2a00'); ell(14, -2, 4, 5, '#7a2a00');
-    ctx.beginPath(); ctx.arc(0, 22, 10, Math.PI + 0.3, TAU - 0.3); ctx.stroke();
+    const g = ctx.createRadialGradient(0, 0, 30, 0, 0, 62); g.addColorStop(0, 'rgba(255,200,0,.7)'); g.addColorStop(1, 'rgba(255,90,0,0)');
+    ell(0, 0, 62, 62, g);
+    if (!drawSticker(ctx, '🌞', 0, 0, 96)) ell(0, 0, 46, 46, '#ffd000');
   },
   nebula() {
     const g = ctx.createRadialGradient(0, 0, 4, 0, 0, 50); g.addColorStop(0, 'rgba(255,200,255,.9)'); g.addColorStop(0.6, 'rgba(200,80,200,.45)'); g.addColorStop(1, 'rgba(120,40,180,0)');
@@ -148,20 +143,44 @@ export const ITEM_SPRITES: Record<string, ItemDrawer> = {
 export function drawItem(o: SpriteItem & { x: number; y: number; r: number; rot: number; flip: boolean; hit: number }, danger: boolean, t: number) {
   ctx.save(); ctx.translate(o.x, o.y); const s = o.r / 50; ctx.scale(s, s);
   if (danger) {
-    ctx.setLineDash([8, 8]); ctx.strokeStyle = 'rgba(220,30,30,.45)'; ctx.lineWidth = 3;
+    ctx.setLineDash([6, 10]); ctx.strokeStyle = 'rgba(230,40,40,.3)'; ctx.lineWidth = 2.5;
     ctx.beginPath(); ctx.arc(0, 0, 54, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
   }
   if (o.hit > 0) ctx.translate(rand(-4, 4), rand(-4, 4));
   ctx.rotate(o.rot); if (o.flip) ctx.scale(-1, 1);
-  (ITEM_SPRITES[o.id] || defaultItem)(o, t);
+  const custom = ITEM_SPRITES[o.id];
+  if (custom && LIVE.has(o.id)) custom(o, t);
+  else if (custom) { bakeItem(o); if (!drawSticker(ctx, o.id, 0, 0, 80)) custom(o, t); }
+  else defaultItem(o);
   ctx.restore();
+}
+
+/** 직접 그린 정적인 물체를 처음 그릴 때 스티커로 한 번 굽기 */
+function bakeItem(o: SpriteItem) {
+  if (sticker(o.id)) return;
+  const prev = ctx;
+  bakeDrawing(o.id, c => { bindCanvas(c); ITEM_SPRITES[o.id]({ ...o, seed: 2 }, 0); });
+  bindCanvas(prev);
 }
 
 /** 통돼지 구이 (입에 사과, 등에 불꽃). face: 1 오른쪽 / -1 왼쪽 */
 export function drawPig(p: PigPose, t: number) {
   ctx.save(); ctx.translate(p.x, p.y); const s = p.r / 50; ctx.scale(s, s);
-  ell(0, 44, 50, 9, 'rgba(0,0,0,.2)');
   const moving = Math.hypot(p.vx, p.vy) > p.r * 0.3;
+  if (sticker('pig')) { // Twemoji 🐖 를 구운 버전 (왼쪽을 봄 → face 로 뒤집기)
+    ell(0, 42, 46, 8, 'rgba(0,0,0,.18)');
+    ctx.translate(0, moving ? -Math.abs(Math.sin(t * 14)) * 5 : 0);
+    ctx.rotate(moving ? Math.sin(t * 14) * 0.05 : 0);
+    ctx.scale(-p.face * (1 + p.sq), 1 - p.sq);
+    emoji('🔥', 8, -40 - Math.sin(t * 12) * 2, 30 + Math.sin(t * 17) * 3);
+    drawSticker(ctx, 'pig', 0, 0, 118);
+    if (p.flash > 0) { ctx.globalAlpha = Math.min(0.6, p.flash); ell(0, 0, 50, 34, '#ff2a00'); ctx.globalAlpha = 1; }
+    emoji('🍎', -50, 8, 24);
+    if (p.stun > 0) for (let i = 0; i < 3; i++) { const a = t * 6 + (i * TAU) / 3; emoji('💫', -10 + Math.cos(a) * 30, -52 + Math.sin(a) * 8, 18); }
+    ctx.restore();
+    return;
+  }
+  ell(0, 44, 50, 9, 'rgba(0,0,0,.2)');
   ctx.translate(0, moving ? -Math.abs(Math.sin(t * 14)) * 4 : 0);
   ctx.scale(p.face * (1 + p.sq), 1 - p.sq);
   // 꼬리
@@ -200,44 +219,43 @@ export function drawPig(p: PigPose, t: number) {
   ctx.restore();
 }
 
-/** 배경 패턴: 여러 배율 격자를 겹쳐서 줌아웃할 때 바닥이 작아지는 느낌 */
+/**
+ * 배경: 코드로 만든 텍스처를 월드에 깔기. 줌에 따라 두 배율(4배 차이)을 섞어서
+ * 커질수록 바닥 무늬가 점점 작아지는 느낌을 이음새 없이 준다. 마지막에 화면 가장자리 비네팅.
+ */
 export function drawPattern(st: PatternStyle, cam: { x: number; y: number; z: number }, vr: number, W: number, H: number) {
-  const z = cam.z;
-  for (const L of [5, 20, 80, 320, 1280]) {
-    const sp = L * z, minSp = st.pattern === 'stars' ? 36 : 14;
-    if (sp < minSp || sp > Math.max(W, H) * 2) continue;
-    const a = clamp((sp - minSp) / minSp, 0, 1) * (sp > Math.max(W, H) ? 0.3 : 1);
-    const x0 = Math.floor((cam.x - vr) / L) * L, x1 = cam.x + vr, y0 = Math.floor((cam.y - vr) / L) * L, y1 = cam.y + vr;
-    ctx.globalAlpha = a; ctx.strokeStyle = st.line; ctx.fillStyle = st.line; ctx.lineWidth = (st.pattern === 'road' ? 3 : 1.5) / z;
-    if (st.pattern === 'stars' || st.pattern === 'waves') {
-      for (let x = x0; x < x1; x += L) for (let y = y0; y < y1; y += L) {
-        const h = Math.sin(x * 12.9898 + y * 78.233 + L) * 43758.5453, f = h - Math.floor(h), f2 = (f * 7.13) % 1;
-        if (st.pattern === 'stars') { ctx.globalAlpha = a * (0.4 + f2 * 0.6); const d = (1 + f2 * 1.5) / z; ctx.fillRect(x + f * L, y + f2 * L, d, d); }
-        else { ctx.beginPath(); ctx.arc(x + f * L, y + f2 * L, L * 0.08, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke(); }
-      }
-    } else {
-      const wood = st.pattern === 'wood';
-      ctx.beginPath();
-      if (!wood) for (let x = x0; x < x1; x += L) { ctx.moveTo(x, y0); ctx.lineTo(x, y1); }
-      for (let y = y0; y < y1; y += L * (wood ? 0.5 : 1)) { ctx.moveTo(x0, y); ctx.lineTo(x1, y); }
-      if (wood) for (let x = x0; x < x1; x += L) for (let y = y0, k = 0; y < y1; y += L * 0.5, k++) { const xx = x + (k % 2) * L * 0.5; ctx.moveTo(xx, y); ctx.lineTo(xx, y + L * 0.5); }
-      ctx.stroke();
-      if (st.pattern === 'city') {
-        ctx.globalAlpha = a * 0.35; ctx.fillStyle = '#c8ccd0';
-        for (let x = x0; x < x1; x += L) for (let y = y0; y < y1; y += L) if (Math.sin(x * 3.1 + y * 1.7) > 0.3) ctx.fillRect(x + L * 0.15, y + L * 0.15, L * 0.7, L * 0.7);
-      }
+  const tex = texture(st.pattern), ideal = 420 / cam.z, lv = Math.log(ideal) / Math.log(4), k = Math.floor(lv), f = lv - k;
+  const pat = ctx.createPattern(tex, 'repeat');
+  if (pat) {
+    for (const [T, alpha] of [[Math.pow(4, k + 1), 1], [Math.pow(4, k), 1 - f]] as const) {
+      if (alpha <= 0.01) continue;
+      pat.setTransform(new DOMMatrix().scaleSelf(T / TEXTURE_SIZE, T / TEXTURE_SIZE));
+      ctx.globalAlpha = alpha; ctx.fillStyle = pat;
+      ctx.fillRect(cam.x - vr * 1.5, cam.y - vr * 1.5, vr * 3, vr * 3);
     }
+    ctx.globalAlpha = 1;
   }
-  ctx.globalAlpha = 1;
+}
+
+/** 화면 가장자리 어둡게 (화면 좌표에서 호출) */
+export function drawVignette(W: number, H: number, strength = 0.35) {
+  const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.hypot(W, H) * 0.6);
+  g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, `rgba(0,0,0,${strength})`);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
 }
 
 // ---------- 컷씬 장면 (장면 좌표계 ±300) ----------
+function texFill(p: PatternStyle['pattern'], x: number, y: number, w: number, h: number, scale: number) {
+  const pat = ctx.createPattern(texture(p), 'repeat');
+  if (!pat) return;
+  pat.setTransform(new DOMMatrix().scaleSelf(scale, scale));
+  ctx.fillStyle = pat; ctx.fillRect(x, y, w, h);
+}
 function kitchen() {
-  ctx.fillStyle = '#fbe9c9'; ctx.fillRect(-600, -400, 1200, 800);
-  ctx.strokeStyle = '#ead2a8'; ctx.lineWidth = 2;
-  for (let x = -600; x < 600; x += 50) { ctx.beginPath(); ctx.moveTo(x, -400); ctx.lineTo(x, 60); ctx.stroke(); }
-  for (let y = -400; y < 60; y += 50) { ctx.beginPath(); ctx.moveTo(-600, y); ctx.lineTo(600, y); ctx.stroke(); }
-  ctx.fillStyle = '#8b5a3c'; ctx.fillRect(-600, 60, 1200, 400); ctx.fillStyle = '#6e4329'; ctx.fillRect(-600, 60, 1200, 14);
+  texFill('tile', -600, -400, 1200, 460, 0.5);
+  texFill('wood', -600, 60, 1200, 400, 0.4);
+  ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(-600, 60, 1200, 400);
+  ctx.fillStyle = '#4a2c18'; ctx.fillRect(-600, 60, 1200, 14);
   rrect(-150, 40, 300, 26, 6, '#333');
 }
 function wok(oil: boolean, flame: number) {

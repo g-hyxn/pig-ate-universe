@@ -1,5 +1,6 @@
 import { EMOJI_FONT, FONT } from '@/shared/config';
 import { TAU } from '@/shared/lib';
+import { drawSticker } from './assets';
 
 /** 모든 그리기 함수가 공유하는 컨텍스트. 게임 시작 시 bindCanvas()로 한 번 연결. */
 export let ctx!: CanvasRenderingContext2D;
@@ -8,6 +9,7 @@ export function bindCanvas(c: CanvasRenderingContext2D) { ctx = c; }
 export const font = (px: number, w = 900) => `${w} ${px}px ${FONT}`;
 
 export function emoji(ch: string, x: number, y: number, px: number) {
+  if (drawSticker(ctx, ch, x, y, px)) return; // Twemoji 스티커가 있으면 그걸로
   ctx.font = `${px}px ${EMOJI_FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';

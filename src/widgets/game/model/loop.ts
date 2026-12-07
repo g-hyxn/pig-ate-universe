@@ -2,7 +2,7 @@
 import { STAGES } from '@/entities/stage';
 import { S1 } from '@/shared/config';
 import { SND, clamp } from '@/shared/lib';
-import { bindCanvas } from '@/shared/ui/sprites';
+import { EXTRA_EMOJI, bindCanvas, loadSprites } from '@/shared/ui/sprites';
 import { CUT_CPS, DEBUG, G, advance, cutText, emit, endTransition, initFromSave, input, startEnding, startTransition, updateFx, updatePlay, view, writeSave } from './engine';
 import { renderBH, renderCut, renderEnding, renderOverlay, renderTitle, renderTransition, renderWorld } from './render';
 
@@ -13,6 +13,7 @@ const KEYMAP: Record<string, keyof typeof input.keys> = {
 export function mountGame(cv: HTMLCanvasElement) {
   const ctx = cv.getContext('2d')!;
   bindCanvas(ctx);
+  void loadSprites([...EXTRA_EMOJI, ...STAGES.flatMap(s => [...s.items, ...(s.boss ? [s.boss] : [])].map(i => i.emoji).filter(Boolean))]);
   const resize = () => {
     view.DPR = Math.min(window.devicePixelRatio || 1, 3); view.W = window.innerWidth; view.H = window.innerHeight;
     cv.width = Math.round(view.W * view.DPR); cv.height = Math.round(view.H * view.DPR);

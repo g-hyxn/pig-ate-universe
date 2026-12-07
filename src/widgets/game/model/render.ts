@@ -1,7 +1,7 @@
 /** 캔버스 렌더링. 숫자 HUD 는 React(ui/Hud.tsx), 여기는 월드·연출·컷씬. */
 import { ENDING_LINE, STAGES } from '@/entities/stage';
 import { clamp, rand } from '@/shared/lib';
-import { SCENES, ctx, drawItem, drawPattern, drawPig, ell, emoji, font, outlined, rrect, stillPig, wrap } from '@/shared/ui/sprites';
+import { SCENES, ctx, drawItem, drawPattern, drawPig, drawVignette, ell, emoji, font, outlined, rrect, stillPig, wrap } from '@/shared/ui/sprites';
 import { CUT_CPS, END_CPS, G, cutText, view, viewR } from './engine';
 
 export function renderWorld() {
@@ -15,6 +15,7 @@ export function renderWorld() {
   ctx.globalAlpha = 1;
   drawPig(G.pig, G.t);
   ctx.restore();
+  drawVignette(W, H, st.pattern === 'stars' ? 0.55 : 0.3);
   // 튀어나오는 효과 글씨 (화면 좌표)
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   for (const q of G.pops) {

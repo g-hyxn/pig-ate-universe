@@ -26,8 +26,8 @@ export const STAGES: Stage[] = [
       { id: 'tv', name: 'TV', emoji: '📺', size: 8, color: '#555', unit: '대' },
       { id: 'sofa', name: '소파', emoji: '🛋️', size: 12, color: '#8c6b4f', unit: '개', msg: '푹신' },
       { id: 'bed', name: '침대', emoji: '🛏️', size: 17, color: '#a7c4e0', unit: '개' },
-      { id: 'elevator', name: '엘리베이터', emoji: '', size: 24, color: '#b8bec5', unit: '대', msg: '위로 갑니다' },
-      { id: 'apt', name: '아파트 한 동', emoji: '', size: 40, color: '#e9dcc3', unit: '동' },
+      { id: 'elevator', name: '엘리베이터', emoji: '🛗', size: 24, color: '#b8bec5', unit: '대', msg: '위로 갑니다' },
+      { id: 'apt', name: '아파트 한 동', emoji: '🏢', size: 40, color: '#e9dcc3', unit: '동' },
     ],
     caption: '관리비 안 내도 됨.',
     news: ['○○아파트 101동 통째로 실종… 주민들 "관리비는?"', '경비 아저씨 마지막 목격담 "아 안돼요"'],
@@ -62,7 +62,7 @@ export const STAGES: Stage[] = [
   {
     name: '한반도/지구', bg: '#2a6fb0', line: '#3b82c4', pattern: 'waves', disp: [12000, 1.3e7],
     items: [
-      { id: 'jeju', name: '제주도', emoji: '', size: 4, color: '#4f9a4a', unit: '개', msg: '귤 맛!' },
+      { id: 'jeju-island', name: '제주도', emoji: '🏝️', size: 4, color: '#4f9a4a', unit: '개', msg: '귤 맛!' },
       { id: 'fuji', name: '후지산', emoji: '🗻', size: 6, color: '#ffffff', unit: '개', msg: '빙수 맛' },
       { id: 'eiffel', name: '에펠탑', emoji: '🗼', size: 8, color: '#8a6d4b', unit: '개', msg: '봉쥬르~' },
       { id: 'liberty', name: '자유의 여신상', emoji: '🗽', size: 11, color: '#6fbfa5', unit: '개', msg: '프리덤!' },
@@ -78,7 +78,7 @@ export const STAGES: Stage[] = [
     name: '태양계', bg: '#0b1030', line: '#ffffff', pattern: 'stars', disp: [1.3e7, 1.5e13],
     items: [
       { id: 'asteroid', name: '소행성', emoji: '☄️', size: 4, color: '#9a8a7a', unit: '개', move: 1.2 },
-      { id: 'moon', name: '달', emoji: '🌕', size: 6, color: '#ddd', unit: '개', msg: '떡방아 맛' },
+      { id: 'moon', name: '달', emoji: '🌝', size: 6, color: '#ddd', unit: '개', msg: '떡방아 맛' },
       { id: 'mars', name: '화성', emoji: '', size: 9, color: '#d1532e', unit: '개', msg: '매콤' },
       { id: 'saturn', name: '토성', emoji: '', size: 16, color: '#e3c58a', unit: '개', msg: '고리는 디저트' },
       { id: 'jupiter', name: '목성', emoji: '', size: 26, color: '#d9a066', unit: '개', msg: '가스 많음' },
