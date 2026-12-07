@@ -44,10 +44,16 @@ export const SND = {
     } catch { /* noop */ }
   },
   /** combo 가 쌓일수록 음이 올라감 */
+  lastEat: 0,
   eat(big: boolean, combo = 1) {
+    const now = performance.now(); if (now - this.lastEat < 45) return; this.lastEat = now;
     const k = (big ? 0.6 : 1) * (1 + Math.min(combo - 1, 12) * 0.07);
     this.tone(rand(450, 600) * k, 0.09, 'square', 0.05, rand(900, 1200) * k);
   },
+  /** 보스 공격 예고 */
+  warn() { this.tone(980, 0.08, 'square', 0.05, 0); this.tone(980, 0.08, 'square', 0.05, 0, 0.14); },
+  /** 보스 발사 */
+  shoot() { this.tone(300, 0.18, 'sawtooth', 0.05, 120); },
   bump() { this.tone(160, 0.2, 'square', 0.08, 55); },
   clear() { [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.18, 'square', 0.06, 0, i * 0.11)); },
   crack() { this.noise(0.5, 0.35); this.tone(90, 0.4, 'sawtooth', 0.08, 40); },

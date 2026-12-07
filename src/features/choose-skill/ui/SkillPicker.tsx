@@ -12,7 +12,7 @@ interface Props {
 /** 레벨업: 강화 카드 셋 중 하나 고르기 (숫자키 1~3 도 가능) */
 export function SkillPicker({ lv, options, onPick }: Props) {
   return (
-    <div className="fixed inset-0 z-20 flex flex-col items-center justify-center gap-4 bg-black/55 px-4 backdrop-blur-[2px]">
+    <div className="fixed inset-0 z-20 flex flex-col items-center justify-center gap-4 bg-black/65 px-4">
       <div className="animate-pop text-center">
         <div className="text-outline font-display text-4xl text-pig-yellow sm:text-5xl">레벨 업!</div>
         <div className="mt-1 text-sm text-white/85">Lv.{lv} · 강화할 능력을 하나 고르세요</div>

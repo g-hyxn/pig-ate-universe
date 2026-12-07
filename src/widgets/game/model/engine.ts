@@ -12,7 +12,11 @@ export interface Item {
   type: ItemType | BossType; id: string; color: string; emoji: string;
   r: number; x: number; y: number; rot: number; seed: number; flip: boolean; hit: number;
   heading: number; vx: number; vy: number; boss: boolean; hp: number; inv: number; dead?: boolean;
+  /** 보스 전용: 다음 공격까지 남은 초, 공격 예고 남은 초 */
+  atk: number; warn: number;
 }
+/** 보스가 쏘는 것. curve: 초당 진행 방향 회전(rad), 소용돌이 탄 */
+export interface Shot { x: number; y: number; vx: number; vy: number; r: number; t: number; life: number; e: string; curve: number; dmg: number }
 export type ParticleKind = 'crumb' | 'steam' | 'spark';
 interface Particle { x: number; y: number; vx: number; vy: number; r: number; color: string; t: number; life: number; kind: ParticleKind }
 interface Pop { x: number; y: number; text: string; px: number; color: string; t: number; life: number; dx: number }
@@ -35,7 +39,7 @@ export const G = {
   pig: { x: 0, y: 0, r: S0, vx: 0, vy: 0, face: 1, sq: 0, sqv: 0, stun: 0, flash: 0, hp: HP_MAX, inv: 0, rot: 0 },
   /** 체력 0 → 기절 연출 중 */
   faint: null as { t: number } | null, heartT: 0, steamT: 0,
-  items: [] as Item[], parts: [] as Particle[], pops: [] as Pop[], rings: [] as Ring[], cam: { x: 0, y: 0, z: 1 }, shake: 0,
+  items: [] as Item[], shots: [] as Shot[], parts: [] as Particle[], pops: [] as Pop[], rings: [] as Ring[], cam: { x: 0, y: 0, z: 1 }, shake: 0,
   boss: null as Item | null, bossSpawned: false, clearTimer: 0, stageBest: null as { name: string; r: number } | null,
   banner: null as { text: string; t: number; boss: boolean } | null,
   tr: null as Transition | null, cut: null as Cutscene | null, end: null as { t: number; burped: boolean; total: number } | null,
@@ -50,11 +54,13 @@ export const input = { keys: { left: false, right: false, up: false, down: false
 // ---------- 파생 값 ----------
 const loopMul = () => 1 + 0.25 * Math.min(G.loop - 1, 4);
 export const skillLv = (id: SkillId) => G.skills[id] ?? 0;
-export const pigSpeed = () => G.pig.r * 3.1 * loopMul() * (1 + 0.1 * skillLv('speed'));
-const comboT = () => COMBO_T + 0.35 * skillLv('combo');
+/** 효과 계산용 세기: 만렙(각성)이면 +2 레벨 보너스 */
+export const skillPow = (id: SkillId) => skillLv(id) + (skillLv(id) >= SKILLS[id].max ? 2 : 0);
+export const pigSpeed = () => G.pig.r * 3.1 * loopMul() * (1 + 0.06 * skillPow('speed'));
+const comboT = () => COMBO_T + 0.35 * skillPow('combo');
 const xpNeed = () => 12 + G.lv * 6;
 /** 흡입 범위 (돼지 중심에서, 돼지 반지름 배수) */
-export const magnetR = () => (skillLv('magnet') ? 1.6 + 0.6 * skillLv('magnet') : 0);
+export const magnetR = () => (skillLv('magnet') ? 1.5 + 0.3 * skillPow('magnet') : 0);
 export const targetZoom = () => Math.min(view.W, view.H) / (G.pig.r * 13);
 export const viewR = () => Math.hypot(view.W, view.H) / 2 / G.cam.z;
 export const progress = () => clamp(Math.log(G.pig.r / S0) / Math.log(S1 / S0), 0, 1);
@@ -84,7 +90,7 @@ function makeSnapshot(): HudSnapshot {
     fainted: !!G.faint, stageNo: G.stage + 1, stageName: st.name, loop: G.loop,
     lv: G.lv, xp: clamp(G.xp / xpNeed(), 0, 1),
     skills: SKILL_IDS.filter(skillLv).map(id => ({ id, name: SKILLS[id].name, emoji: SKILLS[id].emoji, lv: skillLv(id) })),
-    pick: G.pick && G.pick.map(id => ({ id, name: SKILLS[id].name, emoji: SKILLS[id].emoji, lv: skillLv(id) + 1, desc: SKILLS[id].desc(skillLv(id) + 1) })),
+    pick: G.pick && G.pick.map(id => ({ id, name: SKILLS[id].name, emoji: SKILLS[id].emoji, lv: skillLv(id) + 1, desc: skillLv(id) + 1 >= SKILLS[id].max ? `각성! ${SKILLS[id].desc(SKILLS[id].max + 2)}` : SKILLS[id].desc(skillLv(id) + 1) })),
     shield: !skillLv('shield') ? 'none' : G.shieldT > 0 ? 'charging' : 'up',
     sound: SND.on, save: s && s.started ? { stage: s.stage, loop: s.loop } : null,
     canSkip: G.state === 'cut' && !!G.cut && G.cut.lines.length > 1,
@@ -123,7 +129,7 @@ export function writeSave() {
 // ---------- 생성 ----------
 function makeItem(type: ItemType, r: number, x: number, y: number): Item {
   return { type, id: type.id, color: type.color, emoji: type.emoji, r, x, y, rot: type.move ? 0 : rand(-0.25, 0.25),
-    seed: Math.random() * 10, flip: false, hit: 0, heading: rand(0, TAU), vx: 0, vy: 0, boss: false, hp: 0, inv: 0 };
+    seed: Math.random() * 10, flip: false, hit: 0, heading: rand(0, TAU), vx: 0, vy: 0, boss: false, hp: 0, inv: 0, atk: 0, warn: 0 };
 }
 /** 먹이(작은 것) 또는 장애물(큰 것) 하나 생성. 크기에 가장 가까운 종류를 고름 */
 function spawnItem(near: boolean, edible: boolean) {
@@ -144,7 +150,7 @@ function spawnItem(near: boolean, edible: boolean) {
   G.items.push(makeItem(best, d, G.cam.x + x, G.cam.y + y));
 }
 export function startStage(fresh: boolean) {
-  Object.assign(G, { items: [], parts: [], pops: [], rings: [], boss: null, bossSpawned: false, clearTimer: 0, stageBest: null, bh: null, faint: null });
+  Object.assign(G, { items: [], shots: [], parts: [], pops: [], rings: [], boss: null, bossSpawned: false, clearTimer: 0, stageBest: null, bh: null, faint: null });
   const p = G.pig; if (fresh) p.r = S0; p.vx = p.vy = 0; p.stun = 0; p.hp = HP_MAX; p.inv = 0; p.rot = 0;
   G.cam.x = p.x; G.cam.y = p.y; G.cam.z = targetZoom();
   for (let i = 0; i < EDIBLE_TARGET + OBSTACLE_TARGET; i++) spawnItem(true, i < EDIBLE_TARGET);
@@ -158,7 +164,9 @@ function pop(x: number, y: number, text: string, px: number, color = '#fff', lif
   G.pops.push({ x, y, text, px, color, t: 0, life, dx: rand(-20, 20) });
   if (G.pops.length > 6) G.pops.shift();
 }
+const MAX_PARTS = 200;
 function crumbs(x: number, y: number, r: number, color: string, n: number) {
+  if (G.parts.length > MAX_PARTS) n = Math.min(n, 2);
   for (let i = 0; i < n; i++) {
     const a = rand(0, TAU), v = rand(1, 4) * r;
     G.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: r * rand(0.08, 0.2), color: Math.random() < 0.5 ? color : '#f5c46b', t: 0, life: rand(0.4, 0.8), kind: 'crumb' });
@@ -170,19 +178,19 @@ function sparks(x: number, y: number, r: number, n: number, color = '#fff6a8') {
     G.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: r * rand(0.12, 0.25), color, t: 0, life: rand(0.35, 0.6), kind: 'spark' });
   }
 }
-function ring(x: number, y: number, r: number, color = 'rgba(255,255,255,.9)', life = 0.45) { G.rings.push({ x, y, r, t: 0, life, color }); }
+function ring(x: number, y: number, r: number, color = 'rgba(255,255,255,.9)', life = 0.45) { G.rings.push({ x, y, r, t: 0, life, color }); if (G.rings.length > 10) G.rings.shift(); }
 
 /** 체력 깎기. 무적 시간 중엔 무시. 0 이 되면 기절 */
 function hurt(dmg: number) {
   const p = G.pig;
   if (p.inv > 0 || G.faint) return;
   if (skillLv('shield') && G.shieldT <= 0) { // 보호막이 대신 맞음
-    G.shieldT = 14 - 2 * skillLv('shield'); p.inv = 0.8;
+    G.shieldT = Math.max(3, 14 - 2 * skillPow('shield')); p.inv = 0.8;
     ring(p.x, p.y, p.r * 2.4, 'rgba(120,220,255,.95)', 0.5); sparks(p.x, p.y, p.r * 0.4, 10, '#bff4ff');
     pop(p.x, p.y - p.r * 1.3, '보호막!', 28 * view.U, '#9ff0ff'); SND.bump(); emit();
     return;
   }
-  dmg *= 1 - 0.12 * skillLv('armor');
+  dmg *= 1 - 0.11 * skillPow('armor');
   p.hp = Math.max(0, p.hp - dmg); p.inv = 1.0;
   pop(p.x + p.r * 1.4, p.y, `-${Math.round(dmg)}`, 26 * view.U, '#ff4d4d', 0.8);
   SND.hurt();
@@ -202,7 +210,7 @@ function recover() {
   G.faint = null; p.hp = HP_MAX; p.inv = 2.2; p.rot = 0; p.stun = 0;
   if (G.boss) {
     const max = (G.boss.type as BossType).hp;
-    G.boss.hp = Math.min(max, G.boss.hp + 2); G.boss.r = Math.min(G.boss.type.size, G.boss.r / 0.93 / 0.93);
+    G.boss.hp = Math.min(max, G.boss.hp + 1); G.boss.r = Math.min(G.boss.type.size, G.boss.r / 0.95);
     pop(p.x, p.y - p.r * 1.4, `${G.boss.type.name} 체력 회복…`, 30 * U, '#ffb3b3', 1.5);
   } else {
     p.r = Math.max(S0, S0 * Math.pow(p.r / S0, 0.5));
@@ -218,7 +226,7 @@ function record(type: ItemType) {
 // ---------- 충돌 결과 ----------
 function eat(o: Item) {
   const p = G.pig, st = STAGES[G.stage], big = o.r / p.r, U = view.U;
-  p.r = Math.min(st.boss ? S1 : Infinity, Math.sqrt(p.r * p.r + GROW_K * (1 + 0.15 * skillLv('glutton')) * o.r * o.r));
+  p.r = Math.min(st.boss ? S1 : Infinity, Math.sqrt(p.r * p.r + GROW_K * (1 + 0.07 * skillPow('glutton')) * o.r * o.r));
   record(o.type);
   if (!G.stageBest || o.r > G.stageBest.r) G.stageBest = { name: o.type.name, r: o.r };
   const px = (18 + big * 26) * U;
@@ -250,20 +258,22 @@ export function chooseSkill(id: SkillId) {
   G.skills[id] = skillLv(id) + 1; G.pick = null;
   if (id === 'shield') G.shieldT = 0;
   p.inv = Math.max(p.inv, 1.2); // 고르고 나서 바로 부딪히지 않게
-  pop(p.x, p.y - p.r * 1.4, `${SKILLS[id].name} Lv.${skillLv(id)}`, 30 * view.U, '#ffe14d', 1.4);
+  const awake = skillLv(id) >= SKILLS[id].max;
+  pop(p.x, p.y - p.r * 1.4, awake ? `${SKILLS[id].name} 각성!!` : `${SKILLS[id].name} Lv.${skillLv(id)}`, (awake ? 44 : 30) * view.U, awake ? '#ff7df0' : '#ffe14d', awake ? 2 : 1.4);
+  if (awake) { ring(p.x, p.y, p.r * 4, 'rgba(255,125,240,.95)', 0.8); sparks(p.x, p.y, p.r * 0.5, 24, '#ff9df5'); G.shake = 18 * view.U; }
   writeSave(); emit(); checkLevel();
 }
 function spawnBoss() {
   const b = STAGES[G.stage].boss!, a = rand(0, TAU), d = viewR() * 0.8;
   const o = makeItem(b, b.size, G.pig.x + Math.cos(a) * d, G.pig.y + Math.sin(a) * d);
-  o.boss = true; o.hp = b.hp; o.rot = 0; G.boss = o; G.items.push(o); G.bossSpawned = true;
+  o.boss = true; o.hp = b.hp; o.rot = 0; o.atk = 3; G.boss = o; G.items.push(o); G.bossSpawned = true;
   G.banner = { text: `⚠ 보스 출현: ${b.name} ⚠`, t: 2.6, boss: true };
   SND.siren(); G.shake = 14 * view.U;
 }
 function biteBoss(o: Item, nx: number, ny: number) {
   const p = G.pig, U = view.U, type = o.type as BossType;
   if (o.inv > 0) return;
-  o.hp--; o.r *= 0.93; o.inv = 0.4; o.hit = 0.3;
+  o.hp--; o.r *= 0.95; o.inv = 0.8; o.hit = 0.3;
   p.vx = -nx * pigSpeed() * 1.3; p.vy = -ny * pigSpeed() * 1.3; p.sq = -0.3; p.sqv = 0;
   crumbs(o.x - nx * o.r * 0.6, o.y - ny * o.r * 0.6, o.r * 0.5, o.color, 16);
   G.shake = 16 * U; SND.eat(true);
@@ -272,6 +282,7 @@ function biteBoss(o: Item, nx: number, ny: number) {
   else pop(o.x, o.y, pick(BOSS_BITE), 34 * U, '#ffe14d');
   if (o.hp <= 0) {
     G.items.splice(G.items.indexOf(o), 1); G.boss = null; record(type);
+    for (const q of G.shots) sparks(q.x, q.y, q.r, 3); G.shots = [];
     G.stageBest = { name: type.name, r: o.r };
     pop(o.x, o.y, type.msg || '꿀꺽', 64 * U, type.kind === 'burn' ? '#ff5a1a' : '#ffe14d', 1.8);
     crumbs(o.x, o.y, o.r, o.color, 50); sparks(o.x, o.y, o.r * 0.5, 30); ring(o.x, o.y, o.r * 3, 'rgba(255,255,255,.95)', 0.7); G.shake = 34 * U;
@@ -290,6 +301,49 @@ function bump(o: Item, nx: number, ny: number, d: number) {
   hurt(10 + 12 * clamp(o.r / p.r - 0.9, 0, 2));
 }
 
+// ---------- 보스 공격 ----------
+/** 체력 절반 이하면 광폭화: 더 자주, 더 많이 */
+const enraged = (o: Item) => o.hp <= (o.type as BossType).hp / 2;
+function bossAttack(o: Item, dt: number, sp: number) {
+  if (G.faint) return; // 기절 중엔 봐줌
+  if (o.warn > 0) { o.warn -= dt; o.hit = 0.05; if (o.warn <= 0) fire(o, sp); return; }
+  o.atk -= dt;
+  if (o.atk <= 0) { o.warn = 0.75; o.atk = enraged(o) ? 1.9 : 3; SND.warn(); } // 쏘기 전에 예고 (피할 시간)
+}
+function shoot(o: Item, a: number, speed: number, e: string, curve = 0, dmg = 10) {
+  const r = G.pig.r * 0.3;
+  G.shots.push({ x: o.x + Math.cos(a) * o.r * 0.7, y: o.y + Math.sin(a) * o.r * 0.7, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, r, t: 0, life: 4.5, e, curve, dmg });
+}
+function fire(o: Item, sp: number) {
+  const kind = (o.type as BossType).kind, rage = enraged(o), p = G.pig, aim = Math.atan2(p.y - o.y, p.x - o.x), off = rand(0, TAU);
+  if (kind === 'flee') { // 롯데타워: 창문·엘리베이터를 사방으로, 광폭화면 벽돌 조준 3연발 추가
+    const n = rage ? 14 : 10;
+    for (let i = 0; i < n; i++) shoot(o, off + (i / n) * TAU, sp * 0.7, i % 2 ? '🪟' : '🛗');
+    if (rage) for (let i = -1; i <= 1; i++) shoot(o, aim + i * 0.22, sp * 1.05, '🧱', 0, 13);
+  } else if (kind === 'burn') { // 태양: 불덩이 소용돌이 두 겹
+    const n = rage ? 16 : 11;
+    for (let i = 0; i < n; i++) { shoot(o, off + (i / n) * TAU, sp * 0.65, '🔥', 0.7); if (rage) shoot(o, off + (i / n) * TAU, sp * 0.5, '🔥', -0.7); }
+  } else { // 블랙홀: 혜성을 거꾸로 도는 소용돌이로 + 돼지 쪽 부채꼴
+    const n = rage ? 14 : 10;
+    for (let i = 0; i < n; i++) shoot(o, off + (i / n) * TAU, sp * 0.6, '☄️', -0.9);
+    for (let i = -2; i <= 2; i++) shoot(o, aim + i * 0.18, sp * 0.95, '☄️', 0, 12);
+  }
+  ring(o.x, o.y, o.r * 2, 'rgba(255,90,90,.9)', 0.5); G.shake = Math.max(G.shake, 10 * view.U); SND.shoot();
+}
+function updateShots(dt: number) {
+  const p = G.pig;
+  for (let i = G.shots.length - 1; i >= 0; i--) {
+    const q = G.shots[i];
+    q.t += dt;
+    if (q.curve) { const c = Math.cos(q.curve * dt), s = Math.sin(q.curve * dt), vx = q.vx; q.vx = vx * c - q.vy * s; q.vy = vx * s + q.vy * c; }
+    q.x += q.vx * dt; q.y += q.vy * dt;
+    if (Math.hypot(q.x - p.x, q.y - p.y) < p.r * 0.75 + q.r) { // 맞음
+      G.shots.splice(i, 1); crumbs(q.x, q.y, q.r, '#ff9a6a', 6); hurt(q.dmg); G.shake = Math.max(G.shake, 12 * view.U); continue;
+    }
+    if (q.t > q.life) G.shots.splice(i, 1);
+  }
+}
+
 // ---------- 매 프레임 ----------
 export function updatePlay(dt: number) {
   const p = G.pig, st = STAGES[G.stage], sp = pigSpeed(), { keys, ptr } = input;
@@ -304,7 +358,7 @@ export function updatePlay(dt: number) {
     if (G.faint.t > 1.8) recover();
   }
   if (p.inv > 0) p.inv -= dt;
-  if (!G.faint && skillLv('regen')) heal(skillLv('regen') * dt);
+  if (!G.faint && skillLv('regen')) heal(skillPow('regen') * dt);
   if (G.shieldT > 0) { G.shieldT -= dt; if (G.shieldT <= 0) emit(); }
   if (p.stun > 0) { p.stun -= dt; want = 0; }
   // 체력 낮으면 심장 소리
@@ -327,7 +381,7 @@ export function updatePlay(dt: number) {
   if (p.flash > 0) p.flash -= dt * 1.5;
   if (G.combo.t > 0) G.combo.t -= dt;
 
-  const vr = viewR(), hw = view.W / 2 / G.cam.z, hh = view.H / 2 / G.cam.z, mag = magnetR() * p.r, pull = sp * (0.5 + 0.25 * skillLv('magnet'));
+  const vr = viewR(), hw = view.W / 2 / G.cam.z, hh = view.H / 2 / G.cam.z, mag = magnetR() * p.r, pull = sp * (0.4 + 0.1 * skillPow('magnet'));
   for (let i = G.items.length - 1; i >= 0; i--) {
     const o = G.items[i];
     if (!o) continue;
@@ -337,6 +391,7 @@ export function updatePlay(dt: number) {
     if (o.boss) {
       const kind = (o.type as BossType).kind;
       o.inv -= dt;
+      bossAttack(o, dt, sp);
       if (kind === 'flee') {
         const v = d < vr * 0.75 ? sp * 0.55 : sp * 0.15;
         o.x += (ox / d) * v * dt + Math.cos(G.t * 1.7) * v * 0.3 * dt; o.y += (oy / d) * v * dt + Math.sin(G.t * 1.3) * v * 0.3 * dt;
@@ -373,6 +428,7 @@ export function updatePlay(dt: number) {
     if (o.r < p.r * 0.9) { if (d < p.r + o.r * 0.2) { G.items.splice(i, 1); eat(o); } }
     else if (d < p.r + o.r * BUMP_R) bump(o, ox / d, oy / d, d);
   }
+  updateShots(dt);
   let edible = 0, big = 0;
   for (const o of G.items) if (!o.boss) { if (o.r < p.r * 0.9) edible++; else big++; }
   for (; edible < EDIBLE_TARGET; edible++) spawnItem(false, true);
@@ -392,6 +448,7 @@ function updateCam(dt: number) {
 }
 export function updateFx(dt: number) {
   G.shake *= Math.exp(-dt * 9);
+  if (G.parts.length > MAX_PARTS * 1.5) G.parts.splice(0, G.parts.length - MAX_PARTS * 1.5);
   const drag = Math.exp(-dt * 5);
   for (let i = G.parts.length - 1; i >= 0; i--) { const q = G.parts[i]; q.t += dt; q.x += q.vx * dt; q.y += q.vy * dt; if (q.kind !== 'steam') { q.vx *= drag; q.vy *= drag; } if (q.t > q.life) G.parts.splice(i, 1); }
   for (let i = G.rings.length - 1; i >= 0; i--) { const q = G.rings[i]; q.t += dt; if (q.t > q.life) G.rings.splice(i, 1); }
@@ -438,8 +495,8 @@ export function advance() {
     const e = G.end; if (e.t < 3.2) return;
     const len = [...ENDING_LINE].length;
     if ((e.t - 3.2) * END_CPS < len) { e.t = 3.2 + len / END_CPS + 0.01; return; }
-    G.loop++; G.stage = 0; G.pig.r = S0; G.end = null; writeSave();
-    startCut([[0, `${G.loop}회차. 다시 주방 웍 앞. 돼지가 조금 더 빨라졌다. 꿀.`]], () => startStage(true));
+    G.loop++; G.stage = 0; G.pig.r = S0; G.end = null; Object.assign(G, { skills: {}, lv: 1, xp: 0, pick: null, shieldT: 0 }); writeSave();
+    startCut([[0, `${G.loop}회차. 다시 주방 웍 앞. 돼지가 조금 더 빨라졌다. 대신 스킬은 전부 까먹었다. 꿀.`]], () => startStage(true));
   }
 }
 
