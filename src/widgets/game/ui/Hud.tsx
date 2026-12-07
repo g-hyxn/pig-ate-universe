@@ -1,12 +1,12 @@
 import { emojiFile } from '@/shared/ui/sprites';
 import type { HudSnapshot } from '../model/engine';
 
-const ICON_BASE = `${process.env.NEXT_PUBLIC_BASE_PATH || ''}/sprites/twemoji/`;
+const ICON_BASE = `${process.env.NEXT_PUBLIC_BASE_PATH || ''}/sprites/fluent/`;
 const panel = 'rounded-2xl border border-white/15 bg-black/45 shadow-[0_6px_24px_rgba(0,0,0,.35)] backdrop-blur-md';
 
 function Icon({ emoji }: { emoji: string }) {
   if (!emoji) return <span className="grid size-6 place-items-center rounded-full bg-amber-400/80 text-xs">🍽</span>;
-  // eslint-disable-next-line @next/next/no-img-element -- 정적 export 라 next/image 최적화 불가, 작은 SVG
+  // eslint-disable-next-line @next/next/no-img-element -- 정적 export 라 next/image 최적화 불가
   return <img src={ICON_BASE + emojiFile(emoji)} alt="" className="size-6 drop-shadow" draggable={false} />;
 }
 
@@ -48,6 +48,22 @@ export function Hud({ s }: { s: HudSnapshot }) {
           <span className="w-12 text-right font-display text-sm tabular-nums">{s.fainted ? '기절' : s.hp}</span>
         </div>
 
+        {/* 레벨 + 스킬 */}
+        <div className={`${panel} flex w-full max-w-md items-center gap-2 px-3 py-1.5`}>
+          <span className="font-display text-sm text-pig-yellow">Lv.{s.lv}</span>
+          <div className="relative h-1.5 w-16 shrink-0 overflow-hidden rounded-full bg-white/15 sm:w-24">
+            <div className="h-full rounded-full bg-pig-yellow transition-[width] duration-200" style={{ width: `${s.xp * 100}%` }} />
+          </div>
+          <div className="ml-auto flex gap-1.5">
+            {s.skills.map(k => (
+              <span key={k.id} title={k.name} className={`relative ${k.id === 'shield' && s.shield === 'charging' ? 'opacity-35 grayscale' : ''}`}>
+                <Icon emoji={k.emoji} />
+                <b className="absolute -right-1 -bottom-1 rounded bg-black/70 px-0.5 font-display text-[10px] leading-tight">{k.lv}</b>
+              </span>
+            ))}
+          </div>
+        </div>
+
         {/* 보스 */}
         {s.boss && (
           <div className={`${panel} flex w-full max-w-md items-center gap-2 border-red-500/60 bg-red-950/60 px-3 py-1.5`}>
@@ -64,7 +80,7 @@ export function Hud({ s }: { s: HudSnapshot }) {
 
       {/* 먹은 것 */}
       {s.eaten.length > 0 && (
-        <div className={`${panel} absolute bottom-3 left-3 w-44 px-3 py-2 sm:top-[190px] sm:bottom-auto`}>
+        <div className={`${panel} absolute bottom-3 left-3 w-44 px-3 py-2 sm:top-[232px] sm:bottom-auto`}>
           <div className="mb-1 font-display text-sm text-yellow-200">먹은 것</div>
           <ul className="flex flex-col gap-1">
             {s.eaten.map((e, i) => (
@@ -80,7 +96,7 @@ export function Hud({ s }: { s: HudSnapshot }) {
 
       {/* 콤보 */}
       {s.combo >= 2 && (
-        <div className="absolute top-[150px] right-3 flex flex-col items-end sm:top-20">
+        <div className="absolute top-[190px] right-3 flex flex-col items-end sm:top-20">
           <div key={s.combo} className="animate-pop font-display text-5xl leading-none text-cyan-300 [text-shadow:0_3px_0_#000,0_0_18px_rgba(125,249,255,.6)]">
             {s.combo}
           </div>

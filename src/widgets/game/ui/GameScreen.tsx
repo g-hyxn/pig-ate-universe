@@ -1,10 +1,11 @@
 'use client';
 
 import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { SkillPicker } from '@/features/choose-skill';
 import { SkipButton } from '@/features/skip-cutscene';
 import { StartMenu } from '@/features/start-game';
 import { SoundToggle } from '@/features/toggle-sound';
-import { continueGame, newGame, skipCut, store, toggleSound } from '../model/engine';
+import { chooseSkill, continueGame, newGame, skipCut, store, toggleSound } from '../model/engine';
 import { mountGame } from '../model/loop';
 import { Hud } from './Hud';
 
@@ -22,10 +23,11 @@ export function GameScreen() {
       {s.state === 'title' && (
         <footer className="pointer-events-none fixed inset-x-0 bottom-3 px-4 text-center">
           <p className="text-outline font-display text-sm text-white sm:text-base">PC: 방향키/WASD 또는 마우스 · 모바일: 드래그</p>
-          <p className="mt-1 text-[11px] text-black/55 sm:text-xs">그림: Twemoji © Twitter/X &amp; contributors, CC-BY 4.0</p>
+          <p className="mt-1 text-[11px] text-black/55 sm:text-xs">그림: Fluent Emoji © Microsoft, MIT License</p>
         </footer>
       )}
       {s.state === 'play' && <Hud s={s} />}
+      {s.state === 'play' && s.pick && <SkillPicker lv={s.lv} options={s.pick} onPick={chooseSkill} />}
       {s.canSkip && <SkipButton onSkip={skipCut} />}
       <SoundToggle on={s.sound} onToggle={toggleSound} />
     </main>

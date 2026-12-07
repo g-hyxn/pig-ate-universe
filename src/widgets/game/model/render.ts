@@ -3,7 +3,7 @@ import { ENDING_LINE, STAGES } from '@/entities/stage';
 import { clamp, rand } from '@/shared/lib';
 import { SCENES, ctx, drawItem, drawPattern, drawPig, drawVignette, ell, emoji, font, outlined, rrect, stillPig, wrap } from '@/shared/ui/sprites';
 import { HP_MAX } from '@/shared/config';
-import { CUT_CPS, END_CPS, G, cutText, view, viewR } from './engine';
+import { CUT_CPS, END_CPS, G, cutText, magnetR, skillLv, view, viewR } from './engine';
 
 /** 반짝이 (네 갈래 별) */
 function star(x: number, y: number, r: number, color: string) {
@@ -40,8 +40,19 @@ export function renderWorld() {
     ctx.beginPath(); ctx.arc(q.x, q.y, q.r * (0.3 + k * 0.9), 0, Math.PI * 2); ctx.stroke();
   }
   ctx.globalAlpha = 1;
+  const mr = magnetR() * p.r;
+  if (mr) { // 흡입 범위: 천천히 도는 소용돌이 점선
+    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(-G.t * 1.5);
+    ctx.setLineDash([p.r * 0.3, p.r * 0.4]); ctx.strokeStyle = 'rgba(190,235,255,.3)'; ctx.lineWidth = p.r * 0.06;
+    ctx.beginPath(); ctx.arc(0, 0, mr, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); ctx.restore();
+  }
   // 무적 시간엔 깜빡깜빡
   drawPig({ ...p, alpha: p.inv > 0 && !G.faint ? ((G.t * 14) | 0) % 2 ? 0.35 : 1 : 1 }, G.t);
+  if (skillLv('shield') && G.shieldT <= 0) { // 보호막 방울
+    const R = p.r * (1.45 + 0.03 * Math.sin(G.t * 4)), g = ctx.createRadialGradient(p.x - R * 0.35, p.y - R * 0.4, R * 0.04, p.x, p.y, R);
+    g.addColorStop(0, 'rgba(255,255,255,.5)'); g.addColorStop(0.25, 'rgba(170,235,255,.06)'); g.addColorStop(0.85, 'rgba(120,210,255,.2)'); g.addColorStop(1, 'rgba(170,240,255,.65)');
+    ell(p.x, p.y, R, R, g);
+  }
   ctx.restore();
   drawVignette(W, H, st.pattern === 'stars' ? 0.55 : 0.3);
   // 체력 낮으면 화면 가장자리 빨갛게 두근두근
@@ -181,7 +192,7 @@ export function renderTitle() {
   const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#ffcf6b'); g.addColorStop(1, '#ff7a59');
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   ctx.save(); ctx.globalAlpha = 0.18;
-  for (let i = 0; i < 14; i++) emoji(['🍗', '🏢', '🌍', '🪐', '🌌', '🗼', '🧅'][i % 7], ((i * 137 + G.t * 30) % (W + 100)) - 50, (i * 89) % H, 40 * U);
+  for (let i = 0; i < 14; i++) emoji(['🍗', '🏢', '🌍', '🪐', '⭐', '🗼', '🧅'][i % 7], ((i * 137 + G.t * 30) % (W + 100)) - 50, (i * 89) % H, 40 * U);
   ctx.restore();
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   const px = Math.min(64 * U, W * 0.095);

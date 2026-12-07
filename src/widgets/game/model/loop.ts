@@ -3,7 +3,7 @@ import { STAGES } from '@/entities/stage';
 import { S1 } from '@/shared/config';
 import { SND, clamp } from '@/shared/lib';
 import { EXTRA_EMOJI, afterLoad, bindCanvas, loadSprites, prebakeItems, texture, setWebFonts } from '@/shared/ui/sprites';
-import { CUT_CPS, DEBUG, G, advance, cutText, emit, endTransition, initFromSave, input, startEnding, startTransition, updateFx, updatePlay, view, writeSave } from './engine';
+import { CUT_CPS, DEBUG, G, advance, chooseSkill, cutText, emit, endTransition, initFromSave, input, startEnding, startTransition, updateFx, updatePlay, view, writeSave } from './engine';
 import { renderBH, renderCut, renderEnding, renderOverlay, renderTitle, renderTransition, renderWorld } from './render';
 
 const MAX_PIXELS = 2_400_000;
@@ -47,10 +47,12 @@ export function mountGame(cv: HTMLCanvasElement) {
   const unlock = () => SND.unlock(); // AudioContext 는 첫 입력 때 생성
   const onKey = (e: KeyboardEvent) => {
     if (KEYMAP[e.code]) { keys[KEYMAP[e.code]] = true; ptr.active = false; e.preventDefault(); }
+    if (G.pick && /^Digit[1-3]$/.test(e.code)) { const id = G.pick[+e.code.slice(5) - 1]; if (id) chooseSkill(id); return; }
     if ((e.code === 'Space' || e.code === 'Enter') && G.state !== 'title') { advance(); e.preventDefault(); }
     if (DEBUG && G.state === 'play') { // ?debug: G 성장, N 다음 단계, K 보스 마무리
       if (e.code === 'KeyG') G.pig.r = Math.min(STAGES[G.stage].boss ? S1 : Infinity, G.pig.r * 1.25);
       if (e.code === 'KeyN') startTransition();
+      if (e.code === 'KeyL') G.xp += 100;
       if (e.code === 'KeyK' && G.boss) { G.boss.hp = 1; G.boss.inv = 0; G.pig.x = G.boss.x - G.boss.r; G.pig.y = G.boss.y; }
     }
   };
@@ -84,7 +86,8 @@ export function mountGame(cv: HTMLCanvasElement) {
       if (Math.floor(c.t * CUT_CPS) > before && before < [...cutText()].length && before % 2 === 0) SND.type();
       renderCut();
     } else if (G.state === 'play') {
-      updatePlay(dt); updateFx(dt); renderWorld();
+      if (!G.pick) { updatePlay(dt); updateFx(dt); } // 스킬 고르는 동안 멈춤
+      renderWorld();
       if (G.state === 'play') renderOverlay();
     } else if (G.state === 'tr' && G.tr) { G.tr.t += dt; updateFx(dt); renderTransition(); if (G.tr.t > 6) endTransition(); }
     else if (G.state === 'bh' && G.bh) { G.bh.t += dt; updateFx(dt); renderBH(); if (G.bh.t > 3.2) startEnding(); }
@@ -93,7 +96,7 @@ export function mountGame(cv: HTMLCanvasElement) {
       if (!e.burped && e.t > 1.6) { e.burped = true; SND.burp(); }
       renderEnding();
     }
-    hudT -= dt; if (hudT <= 0 && G.state === 'play') { hudT = 0.1; emit(); } // HUD 10Hz
+    hudT -= dt; if (hudT <= 0 && G.state === 'play' && !G.pick) { hudT = 0.1; emit(); } // HUD 10Hz
     raf = requestAnimationFrame(frame);
   };
   raf = requestAnimationFrame(frame);

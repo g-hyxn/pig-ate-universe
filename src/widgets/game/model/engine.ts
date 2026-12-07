@@ -1,6 +1,8 @@
 /** 게임 상태와 규칙 (렌더링 없음). render.ts 가 읽어서 그리고, loop.ts 가 매 프레임 돌린다. */
 import { BOSS_BITE, BUMP_WORDS, EAT_WORDS, ENDING_LINE, OPENING, STAGES, dispSize, fmtSize } from '@/entities/stage';
 import type { ItemType, BossType } from '@/entities/stage';
+import { SKILLS, SKILL_IDS } from '@/entities/skill';
+import type { SkillId } from '@/entities/skill';
 import { BUMP_R, EDIBLE_TARGET, GROW_K, HP_MAX, OBSTACLE_TARGET, S0, S1, SAVE_KEY } from '@/shared/config';
 import { SND, TAU, clamp, pick, rand, readJSON, removeKey, writeJSON } from '@/shared/lib';
 
@@ -40,12 +42,19 @@ export const G = {
   bh: null as { x: number; y: number; t: number } | null, saveT: 0,
   /** 연속으로 먹으면 콤보 (t 초 안에 다음 걸 먹어야 유지) */
   combo: { n: 0, t: 0 },
+  /** 레벨업 강화: 스킬 레벨, 경험치, 고르는 중인 선택지(이때 게임 멈춤), 보호막 재충전 남은 초 */
+  skills: {} as Partial<Record<SkillId, number>>, lv: 1, xp: 0, pick: null as SkillId[] | null, shieldT: 0,
 };
 export const input = { keys: { left: false, right: false, up: false, down: false }, ptr: { active: false, x: 0, y: 0 } };
 
 // ---------- 파생 값 ----------
 const loopMul = () => 1 + 0.25 * Math.min(G.loop - 1, 4);
-export const pigSpeed = () => G.pig.r * 3.1 * loopMul();
+export const skillLv = (id: SkillId) => G.skills[id] ?? 0;
+export const pigSpeed = () => G.pig.r * 3.1 * loopMul() * (1 + 0.1 * skillLv('speed'));
+const comboT = () => COMBO_T + 0.35 * skillLv('combo');
+const xpNeed = () => 12 + G.lv * 6;
+/** 흡입 범위 (돼지 중심에서, 돼지 반지름 배수) */
+export const magnetR = () => (skillLv('magnet') ? 1.6 + 0.6 * skillLv('magnet') : 0);
 export const targetZoom = () => Math.min(view.W, view.H) / (G.pig.r * 13);
 export const viewR = () => Math.hypot(view.W, view.H) / 2 / G.cam.z;
 export const progress = () => clamp(Math.log(G.pig.r / S0) / Math.log(S1 / S0), 0, 1);
@@ -56,6 +65,8 @@ export interface HudSnapshot {
   boss: { name: string; hp: number; max: number } | null; eaten: { name: string; n: number; unit: string; emoji: string }[];
   sound: boolean; save: { stage: number; loop: number } | null; canSkip: boolean;
   hp: number; hpMax: number; combo: number; comboLeft: number; fainted: boolean; stageNo: number; stageName: string; loop: number;
+  lv: number; xp: number; skills: { id: SkillId; name: string; emoji: string; lv: number }[];
+  pick: { id: SkillId; name: string; emoji: string; desc: string; lv: number }[] | null; shield: 'none' | 'up' | 'charging';
 }
 let snapshot: HudSnapshot = makeSnapshot();
 const listeners = new Set<() => void>();
@@ -69,8 +80,12 @@ function makeSnapshot(): HudSnapshot {
     progress: p, sizeText: fmtSize(cur), remainText,
     boss: G.boss ? { name: G.boss.type.name, hp: G.boss.hp, max: (G.boss.type as BossType).hp } : null,
     eaten: G.order.slice(0, 6).filter(n => G.eaten[n]).map(n => ({ name: n, n: G.eaten[n].n, unit: G.eaten[n].u, emoji: G.eaten[n].e ?? '' })),
-    hp: Math.max(0, Math.round(G.pig.hp)), hpMax: HP_MAX, combo: G.combo.t > 0 ? G.combo.n : 0, comboLeft: clamp(G.combo.t / COMBO_T, 0, 1),
+    hp: Math.max(0, Math.round(G.pig.hp)), hpMax: HP_MAX, combo: G.combo.t > 0 ? G.combo.n : 0, comboLeft: clamp(G.combo.t / comboT(), 0, 1),
     fainted: !!G.faint, stageNo: G.stage + 1, stageName: st.name, loop: G.loop,
+    lv: G.lv, xp: clamp(G.xp / xpNeed(), 0, 1),
+    skills: SKILL_IDS.filter(skillLv).map(id => ({ id, name: SKILLS[id].name, emoji: SKILLS[id].emoji, lv: skillLv(id) })),
+    pick: G.pick && G.pick.map(id => ({ id, name: SKILLS[id].name, emoji: SKILLS[id].emoji, lv: skillLv(id) + 1, desc: SKILLS[id].desc(skillLv(id) + 1) })),
+    shield: !skillLv('shield') ? 'none' : G.shieldT > 0 ? 'charging' : 'up',
     sound: SND.on, save: s && s.started ? { stage: s.stage, loop: s.loop } : null,
     canSkip: G.state === 'cut' && !!G.cut && G.cut.lines.length > 1,
   };
@@ -85,7 +100,7 @@ export const store = {
 const serverSnapshot: HudSnapshot = { ...snapshot, save: null, sound: true };
 
 // ---------- 저장 ----------
-interface SaveData { stage: number; r: number; eaten: Eaten; order: string[]; loop: number; sound: boolean; started: boolean }
+interface SaveData { stage: number; r: number; eaten: Eaten; order: string[]; loop: number; sound: boolean; started: boolean; skills: Partial<Record<SkillId, number>>; lv: number; xp: number }
 export function loadSave(): SaveData | null {
   const s = readJSON(SAVE_KEY) as Partial<SaveData> | null;
   if (!s || typeof s !== 'object') return null;
@@ -97,10 +112,12 @@ export function loadSave(): SaveData | null {
     loop: Math.max(1, (s.loop ?? 1) | 0),
     sound: s.sound !== false,
     started: !!s.started,
+    skills: Object.fromEntries(SKILL_IDS.map(id => [id, clamp((s.skills?.[id] ?? 0) | 0, 0, SKILLS[id].max)]).filter(([, l]) => l)),
+    lv: Math.max(1, (s.lv ?? 1) | 0), xp: Math.max(0, Number(s.xp) || 0),
   };
 }
 export function writeSave() {
-  writeJSON(SAVE_KEY, { stage: G.stage, r: G.pig.r, eaten: G.eaten, order: G.order, loop: G.loop, sound: SND.on, started: G.started });
+  writeJSON(SAVE_KEY, { stage: G.stage, r: G.pig.r, eaten: G.eaten, order: G.order, loop: G.loop, sound: SND.on, started: G.started, skills: G.skills, lv: G.lv, xp: G.xp });
 }
 
 // ---------- 생성 ----------
@@ -159,6 +176,13 @@ function ring(x: number, y: number, r: number, color = 'rgba(255,255,255,.9)', l
 function hurt(dmg: number) {
   const p = G.pig;
   if (p.inv > 0 || G.faint) return;
+  if (skillLv('shield') && G.shieldT <= 0) { // 보호막이 대신 맞음
+    G.shieldT = 14 - 2 * skillLv('shield'); p.inv = 0.8;
+    ring(p.x, p.y, p.r * 2.4, 'rgba(120,220,255,.95)', 0.5); sparks(p.x, p.y, p.r * 0.4, 10, '#bff4ff');
+    pop(p.x, p.y - p.r * 1.3, '보호막!', 28 * view.U, '#9ff0ff'); SND.bump(); emit();
+    return;
+  }
+  dmg *= 1 - 0.12 * skillLv('armor');
   p.hp = Math.max(0, p.hp - dmg); p.inv = 1.0;
   pop(p.x + p.r * 1.4, p.y, `-${Math.round(dmg)}`, 26 * view.U, '#ff4d4d', 0.8);
   SND.hurt();
@@ -194,7 +218,7 @@ function record(type: ItemType) {
 // ---------- 충돌 결과 ----------
 function eat(o: Item) {
   const p = G.pig, st = STAGES[G.stage], big = o.r / p.r, U = view.U;
-  p.r = Math.min(st.boss ? S1 : Infinity, Math.sqrt(p.r * p.r + GROW_K * o.r * o.r));
+  p.r = Math.min(st.boss ? S1 : Infinity, Math.sqrt(p.r * p.r + GROW_K * (1 + 0.15 * skillLv('glutton')) * o.r * o.r));
   record(o.type);
   if (!G.stageBest || o.r > G.stageBest.r) G.stageBest = { name: o.type.name, r: o.r };
   const px = (18 + big * 26) * U;
@@ -205,9 +229,29 @@ function eat(o: Item) {
   heal(1.5 + big * 4);
   G.shake = Math.max(G.shake, big * big * 22 * U);
   p.sq = -0.12 - big * 0.25; p.sqv = 0;
-  const c = G.combo; c.n = c.t > 0 ? c.n + 1 : 1; c.t = COMBO_T;
+  const c = G.combo; c.n = c.t > 0 ? c.n + 1 : 1; c.t = comboT();
   if (c.n % 10 === 0) { heal(10); sparks(p.x, p.y, p.r * 0.4, 14, '#7df9ff'); ring(p.x, p.y, p.r * 2.5, 'rgba(125,249,255,.9)'); }
   SND.eat(big > 0.6, c.n);
+  G.xp += 1 + big * 2; checkLevel();
+}
+/** 경험치가 차면 레벨업: 아직 만렙 아닌 스킬 중 3개를 골라 보여줌 (고를 때까지 게임 멈춤) */
+function checkLevel() {
+  if (G.pick || G.xp < xpNeed()) return;
+  G.xp -= xpNeed(); G.lv++;
+  const open = SKILL_IDS.filter(id => skillLv(id) < SKILLS[id].max).sort(() => Math.random() - 0.5);
+  const p = G.pig;
+  ring(p.x, p.y, p.r * 3, 'rgba(255,225,77,.95)', 0.6); sparks(p.x, p.y, p.r * 0.4, 16, '#ffe14d'); SND.clear();
+  if (open.length) G.pick = open.slice(0, 3); else heal(30); // 전부 만렙이면 체력 보너스
+  emit();
+}
+export function chooseSkill(id: SkillId) {
+  if (!G.pick?.includes(id)) return;
+  const p = G.pig;
+  G.skills[id] = skillLv(id) + 1; G.pick = null;
+  if (id === 'shield') G.shieldT = 0;
+  p.inv = Math.max(p.inv, 1.2); // 고르고 나서 바로 부딪히지 않게
+  pop(p.x, p.y - p.r * 1.4, `${SKILLS[id].name} Lv.${skillLv(id)}`, 30 * view.U, '#ffe14d', 1.4);
+  writeSave(); emit(); checkLevel();
 }
 function spawnBoss() {
   const b = STAGES[G.stage].boss!, a = rand(0, TAU), d = viewR() * 0.8;
@@ -260,6 +304,8 @@ export function updatePlay(dt: number) {
     if (G.faint.t > 1.8) recover();
   }
   if (p.inv > 0) p.inv -= dt;
+  if (!G.faint && skillLv('regen')) heal(skillLv('regen') * dt);
+  if (G.shieldT > 0) { G.shieldT -= dt; if (G.shieldT <= 0) emit(); }
   if (p.stun > 0) { p.stun -= dt; want = 0; }
   // 체력 낮으면 심장 소리
   if (p.hp < HP_MAX * 0.3 && !G.faint) { G.heartT -= dt; if (G.heartT <= 0) { G.heartT = 0.75; SND.heart(); } }
@@ -281,7 +327,7 @@ export function updatePlay(dt: number) {
   if (p.flash > 0) p.flash -= dt * 1.5;
   if (G.combo.t > 0) G.combo.t -= dt;
 
-  const vr = viewR(), hw = view.W / 2 / G.cam.z, hh = view.H / 2 / G.cam.z;
+  const vr = viewR(), hw = view.W / 2 / G.cam.z, hh = view.H / 2 / G.cam.z, mag = magnetR() * p.r, pull = sp * (0.5 + 0.25 * skillLv('magnet'));
   for (let i = G.items.length - 1; i >= 0; i--) {
     const o = G.items[i];
     if (!o) continue;
@@ -318,6 +364,10 @@ export function updatePlay(dt: number) {
       if (o.r < p.r * 0.9 && d < p.r * 5) { o.heading = Math.atan2(oy, ox); v *= 1.3; } // 도망
       else o.heading += rand(-1, 1) * dt * 2;
       o.vx = Math.cos(o.heading) * v; o.vy = Math.sin(o.heading) * v; o.x += o.vx * dt; o.y += o.vy * dt; o.flip = o.vx > 0;
+      ox = o.x - p.x; oy = o.y - p.y; d = Math.hypot(ox, oy) || 0.001;
+    }
+    if (mag && o.r < p.r * 0.9 && d < mag) { // 흡입: 가까울수록 세게 끌려옴
+      const v = Math.min(d, pull * (1.4 - d / mag) * dt); o.x -= (ox / d) * v; o.y -= (oy / d) * v;
       ox = o.x - p.x; oy = o.y - p.y; d = Math.hypot(ox, oy) || 0.001;
     }
     if (o.r < p.r * 0.9) { if (d < p.r + o.r * 0.2) { G.items.splice(i, 1); eat(o); } }
@@ -395,13 +445,13 @@ export function advance() {
 
 // ---------- 메뉴 액션 (features 가 호출) ----------
 export function newGame() {
-  Object.assign(G, { stage: 0, loop: 1, eaten: {}, order: [], started: false }); G.pig.r = S0;
+  Object.assign(G, { stage: 0, loop: 1, eaten: {}, order: [], started: false, skills: {}, lv: 1, xp: 0, pick: null, shieldT: 0 }); G.pig.r = S0;
   removeKey(SAVE_KEY);
   startCut(OPENING, () => startStage(true));
 }
 export function continueGame() {
   const s = loadSave(); if (!s) { newGame(); return; }
-  Object.assign(G, { stage: s.stage, loop: s.loop, eaten: s.eaten, order: s.order }); G.pig.r = s.r;
+  Object.assign(G, { stage: s.stage, loop: s.loop, eaten: s.eaten, order: s.order, skills: s.skills, lv: s.lv, xp: s.xp, pick: null, shieldT: 0 }); G.pig.r = s.r;
   startStage(false);
 }
 export function skipCut() { if (G.cut) { const d = G.cut.done; G.cut = null; d(); emit(); } }
