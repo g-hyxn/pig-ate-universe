@@ -46,3 +46,8 @@ src/
 ## 디버그
 
 `?debug` 를 붙이면: `G` 빠르게 성장, `N` 다음 단계, `K` 보스 마무리.
+
+## 그림 출처
+
+- 물체·돼지 이모지 그림: [Twemoji](https://github.com/jdecked/twemoji) © Twitter, Inc and other contributors, [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/) (`public/sprites/twemoji/`). 게임 안에서 테두리·그림자를 입히고, 돼지는 구운 색으로 물들여 사용.
+- 배경 텍스처와 그 밖의 그림은 코드로 직접 생성.
