@@ -1,7 +1,7 @@
 /** 게임 상태와 규칙 (렌더링 없음). render.ts 가 읽어서 그리고, loop.ts 가 매 프레임 돌린다. */
 import { BOSS_BITE, BUMP_WORDS, EAT_WORDS, ENDING_LINE, OPENING, STAGES, dispSize, fmtSize } from '@/entities/stage';
 import type { ItemType, BossType } from '@/entities/stage';
-import { GROW_K, ITEM_TARGET, S0, S1, SAVE_KEY } from '@/shared/config';
+import { BUMP_R, EDIBLE_TARGET, GROW_K, OBSTACLE_TARGET, S0, S1, SAVE_KEY } from '@/shared/config';
 import { SND, TAU, clamp, pick, rand, readJSON, removeKey, writeJSON } from '@/shared/lib';
 
 export type GameState = 'title' | 'cut' | 'play' | 'tr' | 'bh' | 'end';
@@ -29,6 +29,8 @@ export const G = {
   banner: null as { text: string; t: number; boss: boolean } | null,
   tr: null as Transition | null, cut: null as Cutscene | null, end: null as { t: number; burped: boolean; total: number } | null,
   bh: null as { x: number; y: number; t: number } | null, saveT: 0,
+  /** 연속으로 먹으면 콤보 (t 초 안에 다음 걸 먹어야 유지) */
+  combo: { n: 0, t: 0 },
 };
 export const input = { keys: { left: false, right: false, up: false, down: false }, ptr: { active: false, x: 0, y: 0 } };
 
@@ -94,10 +96,10 @@ function makeItem(type: ItemType, r: number, x: number, y: number): Item {
   return { type, id: type.id, color: type.color, emoji: type.emoji, r, x, y, rot: type.move ? 0 : rand(-0.25, 0.25),
     seed: Math.random() * 10, flip: false, hit: 0, heading: rand(0, TAU), vx: 0, vy: 0, boss: false, hp: 0, inv: 0 };
 }
-/** 66%는 먹을 수 있는 크기, 나머지는 장애물. 크기에 가장 가까운 종류를 고름 */
-function spawnItem(near: boolean) {
+/** 먹이(작은 것) 또는 장애물(큰 것) 하나 생성. 크기에 가장 가까운 종류를 고름 */
+function spawnItem(near: boolean, edible: boolean) {
   const st = STAGES[G.stage], pr = G.pig.r, vr = viewR();
-  const d = Math.random() < 0.66 ? pr * rand(0.25, 0.85) : pr * rand(1.15, 2.6);
+  const d = edible ? pr * rand(0.25, 0.85) : pr * rand(1.15, 2.6);
   let best = st.items[0];
   for (const it of st.items) if (Math.abs(Math.log(it.size / d)) < Math.abs(Math.log(best.size / d))) best = it;
   const a = rand(0, TAU), dist = near ? pr * 3 + d + Math.sqrt(Math.random()) * vr * 1.8 : rand(vr * 1.05, vr * 1.9);
@@ -107,7 +109,7 @@ export function startStage(fresh: boolean) {
   Object.assign(G, { items: [], parts: [], pops: [], boss: null, bossSpawned: false, clearTimer: 0, stageBest: null, bh: null });
   const p = G.pig; if (fresh) p.r = S0; p.vx = p.vy = 0; p.stun = 0;
   G.cam.x = p.x; G.cam.y = p.y; G.cam.z = targetZoom();
-  for (let i = 0; i < ITEM_TARGET; i++) spawnItem(true);
+  for (let i = 0; i < EDIBLE_TARGET + OBSTACLE_TARGET; i++) spawnItem(true, i < EDIBLE_TARGET);
   G.banner = { text: `${G.stage + 1}단계 · ${STAGES[G.stage].name}`, t: 2.2, boss: false };
   G.state = 'play'; G.started = true; writeSave(); emit();
 }
@@ -138,7 +140,9 @@ function eat(o: Item) {
   crumbs(o.x, o.y, o.r, o.color, 6 + ((big * 10) | 0));
   G.shake = Math.max(G.shake, big * big * 22 * U);
   p.sq = -0.12 - big * 0.25; p.sqv = 0;
-  SND.eat(big > 0.6);
+  const c = G.combo; c.n = c.t > 0 ? c.n + 1 : 1; c.t = 1.4;
+  if (c.n >= 3) pop(p.x, p.y - p.r * 1.5, c.n >= 10 ? `${c.n} 콤보!! 미쳤다` : `${c.n} 콤보!`, Math.min(18 + c.n * 1.5, 40) * U, c.n >= 10 ? '#ff4fd8' : '#7df9ff', 0.7);
+  SND.eat(big > 0.6, c.n);
 }
 function spawnBoss() {
   const b = STAGES[G.stage].boss!, a = rand(0, TAU), d = viewR() * 0.8;
@@ -166,7 +170,7 @@ function biteBoss(o: Item, nx: number, ny: number) {
   }
 }
 function bump(o: Item, nx: number, ny: number, d: number) {
-  const p = G.pig, over = p.r + o.r * 0.85 - d;
+  const p = G.pig, over = p.r + o.r * BUMP_R - d;
   p.x -= nx * over; p.y -= ny * over;
   if (p.stun > 0) return;
   const sp = pigSpeed(); p.vx = -nx * sp * 1.6; p.vy = -ny * sp * 1.6; p.stun = 0.55; p.sq = 0.3; p.sqv = 0;
@@ -194,6 +198,7 @@ export function updatePlay(dt: number) {
   if (Math.abs(p.vx) > sp * 0.1) p.face = p.vx > 0 ? 1 : -1;
   p.sqv += (-320 * p.sq - 12 * p.sqv) * dt; p.sq += p.sqv * dt; // 말랑 스프링
   if (p.flash > 0) p.flash -= dt * 1.5;
+  if (G.combo.t > 0) G.combo.t -= dt;
 
   const vr = viewR();
   for (let i = G.items.length - 1; i >= 0; i--) {
@@ -235,10 +240,12 @@ export function updatePlay(dt: number) {
       ox = o.x - p.x; oy = o.y - p.y; d = Math.hypot(ox, oy) || 0.001;
     }
     if (o.r < p.r * 0.9) { if (d < p.r + o.r * 0.2) { G.items.splice(i, 1); eat(o); } }
-    else if (d < p.r + o.r * 0.85) bump(o, ox / d, oy / d, d);
+    else if (d < p.r + o.r * BUMP_R) bump(o, ox / d, oy / d, d);
   }
-  let n = 0; for (const o of G.items) if (!o.boss) n++;
-  for (; n < ITEM_TARGET; n++) spawnItem(false);
+  let edible = 0, big = 0;
+  for (const o of G.items) if (!o.boss) { if (o.r < p.r * 0.9) edible++; else big++; }
+  for (; edible < EDIBLE_TARGET; edible++) spawnItem(false, true);
+  for (; big < OBSTACLE_TARGET; big++) spawnItem(false, false);
 
   if (st.boss) { if (!G.bossSpawned && p.r >= S1 - 0.01) spawnBoss(); }
   else if (p.r >= S1 && !G.clearTimer) G.clearTimer = 0.5;

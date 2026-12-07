@@ -43,7 +43,11 @@ export const SND = {
       s.start();
     } catch { /* noop */ }
   },
-  eat(big: boolean) { this.tone(rand(450, 700) * (big ? 0.6 : 1), 0.09, 'square', 0.05, rand(900, 1400) * (big ? 0.6 : 1)); },
+  /** combo 가 쌓일수록 음이 올라감 */
+  eat(big: boolean, combo = 1) {
+    const k = (big ? 0.6 : 1) * (1 + Math.min(combo - 1, 12) * 0.07);
+    this.tone(rand(450, 600) * k, 0.09, 'square', 0.05, rand(900, 1200) * k);
+  },
   bump() { this.tone(160, 0.2, 'square', 0.08, 55); },
   clear() { [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.18, 'square', 0.06, 0, i * 0.11)); },
   crack() { this.noise(0.5, 0.35); this.tone(90, 0.4, 'sawtooth', 0.08, 40); },
