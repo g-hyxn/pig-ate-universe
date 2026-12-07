@@ -9,7 +9,7 @@ import { bindCanvas, blob, ctx, ell, emoji, font, outlined, rrect } from './canv
 import { TEXTURE_SIZE, texture } from './textures';
 
 /** 단계 데이터 외에 연출에서 쓰는 이모지 (미리 로드) */
-export const EXTRA_EMOJI = ['🐖', '🔥', '💫', '🧊', '🥶', '❄️', '🥦', '🍦', '🐟', '🍗', '💨', '🌞', '🪐', '🍳', '✨', '💥', '🌶️', '🍊', '🐫', '🍰', '🧲', '💦', '⭐', '🌍', '👀', '🍕'];
+export const EXTRA_EMOJI = ['🐖', '🔥', '💫', '🧊', '🥶', '❄️', '🥦', '🍦', '🐟', '🍗', '💨', '🌞', '🪐', '🍳', '✨', '💥', '🌶️', '🍊', '🐫', '🍰', '🧲', '💦', '⭐', '🌍', '👀', '🍕', '🪟', '🧱', '🛗', '☄️'];
 /** 매 프레임 움직이는 그림 (스티커로 굽지 않음) */
 const LIVE = new Set(['sun', 'blackhole']);
 /** 구운 스티커를 천천히 돌려서 살아 있는 느낌만 (매 프레임 점 수백 개 찍는 대신) */
@@ -88,16 +88,39 @@ export const ITEM_SPRITES: Record<string, ItemDrawer> = {
     ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.lineWidth = 1.5;
     for (let y = -40; y < 50; y += 8) { ctx.beginPath(); ctx.moveTo(-20, y); ctx.lineTo(20, y); ctx.stroke(); }
   },
-  lotte(_o, t) {
-    ell(0, 0, 50, 50, 'rgba(255,40,40,.18)');
-    ctx.beginPath(); ctx.moveTo(-20, 50); ctx.quadraticCurveTo(-14, -10, -3, -50); ctx.lineTo(3, -50); ctx.quadraticCurveTo(14, -10, 20, 50); ctx.closePath();
-    const g = ctx.createLinearGradient(-20, 0, 20, 0); g.addColorStop(0, '#5f7a94'); g.addColorStop(0.5, '#e4f0ff'); g.addColorStop(1, '#5f7a94');
-    ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = '#2b3b4c'; ctx.lineWidth = 2; ctx.stroke();
-    ctx.strokeStyle = 'rgba(40,60,90,.35)';
-    for (let y = -40; y < 50; y += 6) { const w = 3 + (y + 50) * 0.17; ctx.beginPath(); ctx.moveTo(-w, y); ctx.lineTo(w, y); ctx.stroke(); }
-    ell(0, -52, 3, 3, (t * 4 | 0) % 2 ? '#f33' : '#600');
-    ell(-5, -18, 2, 2.5, '#000'); ell(5, -18, 2, 2.5, '#000');
-    ctx.beginPath(); ctx.arc(0, -10, 4, 0.1, Math.PI - 0.1); ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5; ctx.stroke();
+  lotte() {
+    // 롯데월드타워: 아래가 넓고 위로 갈수록 부드럽게 좁아지는 은빛 유리 원뿔, 꼭대기가 둘로 갈라짐
+    ell(0, 56, 40, 6, 'rgba(0,0,0,.28)');
+    const pod = ctx.createLinearGradient(0, 40, 0, 56); pod.addColorStop(0, '#e6edf4'); pod.addColorStop(1, '#8794a3'); // 기단 (몰)
+    rrect(-34, 42, 68, 13, 5); ctx.fillStyle = pod; ctx.fill();
+    ctx.fillStyle = 'rgba(70,110,150,.55)'; for (let x = -30; x < 30; x += 6) ctx.fillRect(x, 46, 4, 5);
+    const body = new Path2D();
+    body.moveTo(-19, 44); body.bezierCurveTo(-17, 4, -10, -34, -4.5, -54); body.lineTo(4.5, -54); body.bezierCurveTo(10, -34, 17, 4, 19, 44); body.closePath();
+    const glass = ctx.createLinearGradient(-19, 0, 19, 0);
+    glass.addColorStop(0, '#4f6782'); glass.addColorStop(0.28, '#bcd3e8'); glass.addColorStop(0.45, '#f6fbff'); glass.addColorStop(0.62, '#a8c0d8'); glass.addColorStop(1, '#3e536b');
+    ctx.fillStyle = glass; ctx.fill(body);
+    ctx.save(); ctx.clip(body);
+    const sky = ctx.createLinearGradient(0, -54, 0, 44); sky.addColorStop(0, 'rgba(255,255,255,.35)'); sky.addColorStop(0.5, 'rgba(255,255,255,0)'); sky.addColorStop(1, 'rgba(30,50,80,.25)');
+    ctx.fillStyle = sky; ctx.fillRect(-20, -55, 40, 100);
+    ctx.strokeStyle = 'rgba(40,65,95,.22)'; ctx.lineWidth = 0.7; // 층
+    for (let y = -50; y < 44; y += 2.6) { ctx.beginPath(); ctx.moveTo(-20, y); ctx.lineTo(20, y); ctx.stroke(); }
+    ctx.strokeStyle = 'rgba(40,65,95,.3)'; ctx.lineWidth = 0.9; // 세로 모서리 (위로 모임)
+    for (const k of [-0.66, -0.33, 0.33, 0.66]) { ctx.beginPath(); ctx.moveTo(k * 19, 44); ctx.quadraticCurveTo(k * 13, -10, k * 4.5, -54); ctx.stroke(); }
+    ctx.strokeStyle = '#2b3d52'; ctx.lineWidth = 1.6; // 위쪽 갈라진 틈
+    ctx.beginPath(); ctx.moveTo(0, -54); ctx.quadraticCurveTo(0.6, -30, 0, -12); ctx.stroke();
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(30,45,65,.55)'; ctx.lineWidth = 1.2; ctx.stroke(body);
+    ctx.strokeStyle = '#7b8da0'; ctx.lineWidth = 0.9; // 꼭대기 격자 왕관
+    for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(-4.5 + i * 3, -54); ctx.lineTo(-3 + i * 2, -60); ctx.stroke(); }
+    ctx.beginPath(); ctx.moveTo(-3.5, -57); ctx.lineTo(3.5, -57); ctx.stroke();
+    ell(0, -61, 1.8, 1.8, '#ff3b3b'); ell(0, -61, 4, 4, 'rgba(255,60,60,.25)');
+    // 보스 표정: 화난 눈썹 + 노려보는 눈 + 이를 악문 입
+    for (const sx of [-1, 1]) {
+      ell(sx * 6, 2, 4.2, 3.2, '#fff'); ell(sx * 5.2, 2.6, 1.9, 2.1, '#1a2230'); ell(sx * 4.6, 1.8, 0.7, 0.7, '#fff');
+      ctx.strokeStyle = '#1a2230'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(sx * 10.5, -4.5); ctx.lineTo(sx * 2.5, -1.2); ctx.stroke();
+    }
+    rrect(-6, 9, 12, 5, 2, '#1a2230'); ctx.fillStyle = '#fff'; for (let i = 0; i < 4; i++) ctx.fillRect(-5 + i * 2.7, 9.6, 2, 1.8);
   },
   pyramid() {
     ell(0, 40, 54, 9, 'rgba(120,80,20,.25)');

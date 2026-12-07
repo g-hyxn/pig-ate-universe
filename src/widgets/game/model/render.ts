@@ -25,8 +25,27 @@ export function renderWorld() {
     const edible = !o.boss && o.r < p.r * 0.9;
     const gap = Math.hypot(o.x - p.x, o.y - p.y) - p.r - o.r;
     const danger = o.boss || edible ? 0 : clamp(1 - gap / (p.r * 2.5), 0, 1);
+    if (o.boss) { // 보스 오라 + 공격 예고 (빨간 링이 조여들면 곧 발사)
+      const R = o.r * (1.3 + 0.05 * Math.sin(G.t * 6)), g = ctx.createRadialGradient(o.x, o.y, o.r * 0.5, o.x, o.y, R);
+      g.addColorStop(0, 'rgba(255,40,40,.28)'); g.addColorStop(1, 'rgba(255,40,40,0)'); ell(o.x, o.y, R, R, g);
+      if (o.warn > 0) {
+        const k = o.warn / 0.75;
+        ctx.strokeStyle = `rgba(255,50,50,${0.9 - k * 0.5})`; ctx.lineWidth = o.r * 0.08;
+        ctx.beginPath(); ctx.arc(o.x, o.y, o.r * (1.15 + k * 1.6), 0, Math.PI * 2); ctx.stroke();
+      }
+    }
     drawItem(o, danger, edible ? 1 + 0.045 * Math.sin(G.t * 5 + o.seed * 3) : 1, G.t);
+    if (o.boss && o.warn > 0 && ((G.t * 10) | 0) % 2) { ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; outlined('!', o.x, o.y - o.r * 1.35, o.r * 0.7, '#ff3b3b', '#fff'); }
   }
+  for (const q of G.shots) { // 보스 탄: 빨간 빛무리 위에 그림. 불·혜성은 날아가는 방향으로, 나머지는 빙글빙글
+    ctx.globalAlpha = Math.min(1, (q.life - q.t) / 0.4, q.t / 0.12);
+    const g = ctx.createRadialGradient(q.x, q.y, 0, q.x, q.y, q.r * 1.7);
+    g.addColorStop(0, 'rgba(255,70,50,.6)'); g.addColorStop(1, 'rgba(255,70,50,0)'); ell(q.x, q.y, q.r * 1.7, q.r * 1.7, g);
+    const a = Math.atan2(q.vy, q.vx);
+    ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(q.e === '🔥' ? a + Math.PI * 1.5 : q.e === '☄️' ? a - Math.PI * 0.75 : q.t * 7);
+    emoji(q.e, 0, 0, q.r * 2.3); ctx.restore();
+  }
+  ctx.globalAlpha = 1;
   for (const q of G.parts) {
     const k = q.t / q.life;
     if (q.kind === 'steam') { ctx.globalAlpha = 0.35 * (1 - k); ell(q.x, q.y, q.r * (1 + k * 1.5), q.r * (1 + k * 1.5), '#fff'); }
