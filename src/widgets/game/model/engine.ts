@@ -65,7 +65,10 @@ export function emit() { snapshot = makeSnapshot(); listeners.forEach(l => l());
 export const store = {
   subscribe(l: () => void) { listeners.add(l); return () => { listeners.delete(l); }; },
   get: () => snapshot,
+  /** SSR/하이드레이션용: 저장 데이터를 모르는 초기값 (서버/클라 불일치 방지) */
+  getServer: () => serverSnapshot,
 };
+const serverSnapshot: HudSnapshot = { ...snapshot, save: null, sound: true };
 
 // ---------- 저장 ----------
 interface SaveData { stage: number; r: number; eaten: Eaten; order: string[]; loop: number; sound: boolean; started: boolean }
