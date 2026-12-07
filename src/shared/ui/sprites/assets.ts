@@ -36,14 +36,17 @@ function stickerize(src: HTMLCanvasElement, outline = OUTLINE) {
   s.globalCompositeOperation = 'source-in';
   s.fillStyle = '#fff';
   s.fillRect(0, 0, sil.width, sil.height);
+  const rim = canvas(src.width, src.height), r = rim.getContext('2d')!;
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    r.drawImage(sil, Math.cos(a) * outline, Math.sin(a) * outline);
+  }
+  // shadowBlur 는 비싸서 합친 테두리에 한 번만
   const out = canvas(src.width, src.height), o = out.getContext('2d')!;
   o.shadowColor = 'rgba(40,20,0,.35)';
   o.shadowBlur = 14;
   o.shadowOffsetY = 8;
-  for (let i = 0; i < 16; i++) {
-    const a = (i / 16) * Math.PI * 2;
-    o.drawImage(sil, Math.cos(a) * outline, Math.sin(a) * outline);
-  }
+  o.drawImage(rim, 0, 0);
   o.shadowColor = 'transparent';
   o.drawImage(src, 0, 0);
   return out;
@@ -89,11 +92,15 @@ function bakePig() {
 }
 
 let ready: Promise<void> | null = null;
+const onLoaded: (() => void)[] = [];
+/** 로딩 끝나고 할 일 (미리 굽기 등) 등록 */
+export function afterLoad(f: () => void) { onLoaded.push(f); }
 /** 필요한 이모지 전부 로드 + 굽기. 여러 번 불러도 한 번만 */
 export function loadSprites(list: string[]) {
   if (!ready) ready = Promise.all([...new Set(list)].map(loadImage)).then(() => {
     images.forEach((_, e) => bakeEmoji(e));
     bakePig();
+    onLoaded.forEach(f => f());
   });
   return ready;
 }

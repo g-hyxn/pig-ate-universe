@@ -54,7 +54,7 @@ const listeners = new Set<() => void>();
 function makeSnapshot(): HudSnapshot {
   const st = STAGES[G.stage], p = progress(), cur = dispSize(st, p);
   const remainText = st.boss && p >= 0.999 ? (G.boss ? '보스를 먹어라!' : '꺼억…') : `다음 단계까지 ${fmtSize(Math.max(0, st.disp[1] - cur))}`;
-  const s = loadSave();
+  const s = G.state === 'title' ? loadSave() : null; // 메뉴에서만 필요
   return {
     state: G.state,
     stageLabel: `${G.stage + 1}단계 · ${st.name}${G.loop > 1 ? ` · ${G.loop}회차` : ''}`,

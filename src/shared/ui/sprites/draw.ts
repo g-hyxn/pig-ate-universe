@@ -11,7 +11,9 @@ import { TEXTURE_SIZE, texture } from './textures';
 /** 단계 데이터 외에 연출에서 쓰는 이모지 (미리 로드) */
 export const EXTRA_EMOJI = ['🐖', '🔥', '🍎', '💫', '🧊', '🥶', '❄️', '🥦', '🍦', '🐟', '🍗', '💨', '🌞', '🪐', '🍳', '✨', '💥', '🌶️', '🍊', '🐫', '🍰', '🧲', '💦', '⭐', '🌍', '👀', '🍕'];
 /** 매 프레임 움직이는 그림 (스티커로 굽지 않음) */
-const LIVE = new Set(['lotte', 'sun', 'blackhole', 'galaxy', 'cluster', 'quasar', 'nebula']);
+const LIVE = new Set(['sun', 'blackhole']);
+/** 구운 스티커를 천천히 돌려서 살아 있는 느낌만 (매 프레임 점 수백 개 찍는 대신) */
+const SPIN = new Set(['galaxy', 'cluster']);
 
 export interface SpriteItem { id: string; color: string; emoji: string; seed: number }
 export interface PigPose { x: number; y: number; r: number; vx: number; vy: number; face: number; sq: number; stun: number; flash: number }
@@ -147,19 +149,21 @@ export function drawItem(o: SpriteItem & { x: number; y: number; r: number; rot:
     ctx.beginPath(); ctx.arc(0, 0, 54, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
   }
   if (o.hit > 0) ctx.translate(rand(-4, 4), rand(-4, 4));
-  ctx.rotate(o.rot); if (o.flip) ctx.scale(-1, 1);
+  ctx.rotate(o.rot + (SPIN.has(o.id) ? t * 0.3 + o.seed : 0)); if (o.flip) ctx.scale(-1, 1);
   const custom = ITEM_SPRITES[o.id];
   if (custom && LIVE.has(o.id)) custom(o, t);
-  else if (custom) { bakeItem(o); if (!drawSticker(ctx, o.id, 0, 0, 80)) custom(o, t); }
+  else if (custom) { if (!drawSticker(ctx, o.id, 0, 0, 80)) custom(o, t); }
   else defaultItem(o);
   ctx.restore();
 }
 
-/** 직접 그린 정적인 물체를 처음 그릴 때 스티커로 한 번 굽기 */
-function bakeItem(o: SpriteItem) {
-  if (sticker(o.id)) return;
+/** 직접 그린 정적인 물체를 전부 미리 스티커로 굽기 (플레이 중 굽다가 멈칫하지 않게). 로딩 후 한 번 호출 */
+export function prebakeItems() {
   const prev = ctx;
-  bakeDrawing(o.id, c => { bindCanvas(c); ITEM_SPRITES[o.id]({ ...o, seed: 2 }, 0); });
+  for (const id of Object.keys(ITEM_SPRITES)) {
+    if (LIVE.has(id) || sticker(id)) continue;
+    bakeDrawing(id, c => { bindCanvas(c); ITEM_SPRITES[id]({ id, color: '', emoji: '', seed: 2 }, 0); });
+  }
   bindCanvas(prev);
 }
 
@@ -223,30 +227,47 @@ export function drawPig(p: PigPose, t: number) {
  * 배경: 코드로 만든 텍스처를 월드에 깔기. 줌에 따라 두 배율(4배 차이)을 섞어서
  * 커질수록 바닥 무늬가 점점 작아지는 느낌을 이음새 없이 준다. 마지막에 화면 가장자리 비네팅.
  */
-export function drawPattern(st: PatternStyle, cam: { x: number; y: number; z: number }, vr: number, W: number, H: number) {
-  const tex = texture(st.pattern), ideal = 420 / cam.z, lv = Math.log(ideal) / Math.log(4), k = Math.floor(lv), f = lv - k;
-  const pat = ctx.createPattern(tex, 'repeat');
+const patterns = new Map<string, CanvasPattern | null>();
+/** createPattern 은 캔버스를 복사할 수 있어 비싸다: 종류별로 한 번만 */
+function patternOf(p: PatternStyle['pattern']) {
+  if (!patterns.has(p)) patterns.set(p, ctx.createPattern(texture(p), 'repeat'));
+  return patterns.get(p) ?? null;
+}
+export function drawPattern(st: PatternStyle, cam: { x: number; y: number; z: number }, W: number, H: number, margin: number) {
+  const ideal = 420 / cam.z, lv = Math.log(ideal) / Math.log(4), k = Math.floor(lv), f = lv - k;
+  const pat = patternOf(st.pattern);
+  // 화면에 보이는 영역 + 흔들림 여유만 채움
+  const hw = W / 2 / cam.z + margin, hh = H / 2 / cam.z + margin;
   if (pat) {
     for (const [T, alpha] of [[Math.pow(4, k + 1), 1], [Math.pow(4, k), 1 - f]] as const) {
-      if (alpha <= 0.01) continue;
+      if (alpha <= 0.03) continue;
       pat.setTransform(new DOMMatrix().scaleSelf(T / TEXTURE_SIZE, T / TEXTURE_SIZE));
       ctx.globalAlpha = alpha; ctx.fillStyle = pat;
-      ctx.fillRect(cam.x - vr * 1.5, cam.y - vr * 1.5, vr * 3, vr * 3);
+      ctx.fillRect(cam.x - hw, cam.y - hh, hw * 2, hh * 2);
     }
     ctx.globalAlpha = 1;
   }
+  return !!pat;
 }
 
 /** 화면 가장자리 어둡게 (화면 좌표에서 호출) */
+let vig: { key: string; c: HTMLCanvasElement } | null = null;
 export function drawVignette(W: number, H: number, strength = 0.35) {
-  const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.hypot(W, H) * 0.6);
-  g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, `rgba(0,0,0,${strength})`);
-  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  const key = `${W}x${H}x${strength}`;
+  if (!vig || vig.key !== key) { // 그라데이션은 부드러워서 1/4 해상도로 그려 늘려도 티가 안 남
+    const c = document.createElement('canvas'); c.width = Math.ceil(W / 4); c.height = Math.ceil(H / 4);
+    const x = c.getContext('2d')!, w = c.width, h = c.height;
+    const g = x.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.35, w / 2, h / 2, Math.hypot(w, h) * 0.6);
+    g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, `rgba(0,0,0,${strength})`);
+    x.fillStyle = g; x.fillRect(0, 0, w, h);
+    vig = { key, c };
+  }
+  ctx.drawImage(vig.c, 0, 0, W, H);
 }
 
 // ---------- 컷씬 장면 (장면 좌표계 ±300) ----------
 function texFill(p: PatternStyle['pattern'], x: number, y: number, w: number, h: number, scale: number) {
-  const pat = ctx.createPattern(texture(p), 'repeat');
+  const pat = patternOf(p);
   if (!pat) return;
   pat.setTransform(new DOMMatrix().scaleSelf(scale, scale));
   ctx.fillStyle = pat; ctx.fillRect(x, y, w, h);

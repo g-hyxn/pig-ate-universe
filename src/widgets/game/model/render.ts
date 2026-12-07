@@ -7,8 +7,9 @@ import { CUT_CPS, END_CPS, G, cutText, view, viewR } from './engine';
 export function renderWorld() {
   const { W, H } = view, st = STAGES[G.stage], z = G.cam.z, vr = viewR(), sx = rand(-1, 1) * G.shake, sy = rand(-1, 1) * G.shake;
   ctx.save(); ctx.translate(W / 2 + sx, H / 2 + sy); ctx.scale(z, z); ctx.translate(-G.cam.x, -G.cam.y);
-  ctx.fillStyle = st.bg; ctx.fillRect(G.cam.x - vr * 1.5, G.cam.y - vr * 1.5, vr * 3, vr * 3);
-  drawPattern(st, G.cam, vr, W, H);
+  const m = (G.shake + 4) / z, hw = W / 2 / z + m, hh = H / 2 / z + m;
+  // 텍스처가 불투명하니 단색 바탕은 텍스처가 없을 때만 (전체 화면 채우기 한 번 절약)
+  if (!drawPattern(st, G.cam, W, H, m)) { ctx.fillStyle = st.bg; ctx.fillRect(G.cam.x - hw, G.cam.y - hh, hw * 2, hh * 2); }
   const vis = G.items.filter(o => Math.abs(o.x - G.cam.x) < vr + o.r && Math.abs(o.y - G.cam.y) < vr + o.r).sort((a, b) => (a.boss ? 1 : 0) - (b.boss ? 1 : 0) || b.r - a.r); // 큰 것부터, 보스는 맨 위
   for (const o of vis) drawItem(o, !o.boss && o.r >= G.pig.r * 0.9, G.t);
   for (const q of G.parts) { ctx.globalAlpha = 1 - q.t / q.life; ell(q.x, q.y, q.r, q.r, q.color); }
