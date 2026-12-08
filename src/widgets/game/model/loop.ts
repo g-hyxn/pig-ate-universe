@@ -6,7 +6,7 @@ import { EXTRA_EMOJI, afterLoad, bindCanvas, loadSprites, prebakeItems, texture,
 import { CUT_CPS, DEBUG, G, advance, chooseSkill, cutText, emit, endTransition, initFromSave, input, startEnding, startTransition, updateFx, updatePlay, view, writeSave } from './engine';
 import { renderBH, renderCut, renderEnding, renderOverlay, renderTitle, renderTransition, renderWorld } from './render';
 
-const MAX_PIXELS = 2_400_000;
+const MAX_PIXELS = 1_600_000;
 const KEYMAP: Record<string, keyof typeof input.keys> = {
   ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down',
 };
@@ -30,8 +30,8 @@ export function mountGame(cv: HTMLCanvasElement) {
   const resize = () => {
     view.W = window.innerWidth; view.H = window.innerHeight;
     // DPR 은 2 까지, 캔버스 총 픽셀은 MAX_PIXELS 까지 (채울 픽셀 수가 곧 비용)
-    const dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(MAX_PIXELS / (view.W * view.H)));
-    view.DPR = Math.max(0.6, dpr * quality);
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5, Math.sqrt(MAX_PIXELS / (view.W * view.H)));
+    view.DPR = Math.max(0.5, dpr * quality);
     cv.width = Math.round(view.W * view.DPR); cv.height = Math.round(view.H * view.DPR);
     cv.style.width = view.W + 'px'; cv.style.height = view.H + 'px';
     view.U = clamp(Math.min(view.W, view.H) / 700, 0.55, 1.3);
@@ -76,9 +76,9 @@ export function mountGame(cv: HTMLCanvasElement) {
   let last = performance.now(), hudT = 0, raf = 0;
   const frame = (now: number) => {
     const raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now; G.t += dt;
-    // 플레이 중 40fps 아래가 1.5초 쌓이면 해상도 15% 낮춤 (타이틀의 그림 굽기·탭 전환 공백은 무시)
-    if (raw < 1 && G.state === 'play') slow = raw > 0.025 ? slow + raw : Math.max(0, slow - raw * 0.5);
-    if (slow > 1.5 && quality > 0.5) { quality -= 0.15; slow = 0; resize(); }
+    // 플레이 중 45fps 아래가 0.6초 쌓이면 해상도 20% 낮춤 (타이틀의 그림 굽기·탭 전환 공백은 무시)
+    if (raw < 1 && G.state === 'play') slow = raw > 0.022 ? slow + raw : Math.max(0, slow - raw * 0.5);
+    if (slow > 0.6 && quality > 0.45) { quality -= 0.2; slow = 0; resize(); }
     ctx.setTransform(view.DPR, 0, 0, view.DPR, 0, 0);
     if (G.state === 'title') renderTitle();
     else if (G.state === 'cut' && G.cut) {

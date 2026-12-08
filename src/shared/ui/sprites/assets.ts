@@ -10,7 +10,13 @@ const CONTENT = 0.8;
 const OUTLINE = 4;
 
 const images = new Map<string, HTMLImageElement>();
-const stickers = new Map<string, HTMLCanvasElement>();
+/** 스티커: [원본, 1/2, 1/4, 1/8] 크기 */
+const stickers = new Map<string, HTMLCanvasElement[]>();
+function store(key: string, c: HTMLCanvasElement) {
+  const l = [c];
+  while (l.length < 4) { const p = l[l.length - 1], h = canvas(p.width >> 1); h.getContext('2d')!.drawImage(p, 0, 0, h.width, h.height); l.push(h); }
+  stickers.set(key, l);
+}
 
 export const emojiFile = (e: string) => [...e.replace(/️/g, '')].map(c => c.codePointAt(0)!.toString(16)).join('-') + '.png';
 
@@ -64,7 +70,7 @@ export function bakeDrawing(key: string, draw: (c: CanvasRenderingContext2D) => 
   const g = x.createLinearGradient(SIZE * 0.2, SIZE * 0.15, SIZE * 0.8, SIZE * 0.85);
   g.addColorStop(0, 'rgba(255,255,255,.28)'); g.addColorStop(0.45, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0,0,0,.25)');
   x.fillStyle = g; x.fillRect(0, 0, SIZE, SIZE);
-  stickers.set(key, stickerize(c));
+  store(key, stickerize(c));
 }
 
 function bakeEmoji(e: string) {
@@ -72,7 +78,7 @@ function bakeEmoji(e: string) {
   if (!img) return;
   const c = canvas(SIZE), x = c.getContext('2d')!, w = SIZE * CONTENT * (80 / 120); // 이모지는 ±40 영역
   x.drawImage(img, (SIZE - w) / 2, (SIZE - w) / 2, w, w);
-  stickers.set(e, stickerize(c));
+  store(e, stickerize(c));
 }
 
 /** 통돼지 구이: 🐖 를 구운 색으로 물들이고 윤기 + 그릴 자국 */
@@ -96,7 +102,7 @@ function bakePig() {
   const hl = x.createRadialGradient(S * 0.55, S * 0.32, 4, S * 0.55, S * 0.36, S * 0.3);
   hl.addColorStop(0, 'rgba(255,250,220,.9)'); hl.addColorStop(1, 'rgba(255,240,200,0)');
   x.fillStyle = hl; x.fillRect(0, 0, S, S);
-  stickers.set('pig', stickerize(c, 12));
+  store('pig', stickerize(c, 12));
 }
 
 let ready: Promise<void> | null = null;
@@ -113,13 +119,16 @@ export function loadSprites(list: string[]) {
   return ready;
 }
 
-export const sticker = (key: string) => stickers.get(key);
+export const sticker = (key: string) => stickers.get(key)?.[0];
 
 /** 스티커를 (x,y) 중심, 내용 폭 size 로 그림. 반환값: 그렸는지 */
 export function drawSticker(c: CanvasRenderingContext2D, key: string, x: number, y: number, size: number) {
-  const s = stickers.get(key);
-  if (!s) return false;
+  const l = stickers.get(key);
+  if (!l) return false;
   const full = size / (key === 'pig' ? CONTENT : CONTENT * (80 / 120));
+  const m = c.getTransform(), px = full * Math.hypot(m.a, m.b); // 실제 화면 픽셀 크기
+  let s = l[0];
+  for (const k of l) if (k.width >= px) s = k; // 화면 크기 이상인 것 중 가장 작은 것
   c.drawImage(s, x - full / 2, y - full / 2, full, full);
   return true;
 }

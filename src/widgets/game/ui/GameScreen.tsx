@@ -26,6 +26,13 @@ export function GameScreen() {
           <p className="mt-1 text-[11px] text-black/55 sm:text-xs">그림: Fluent Emoji © Microsoft, MIT License</p>
         </footer>
       )}
+      {/* 가장자리 어둡게 + 저체력 빨갛게 두근두근: CSS 층이라 캔버스 그리기 비용 0 */}
+      {(s.state === 'play' || s.state === 'tr' || s.state === 'bh') && (
+        <div className="pointer-events-none fixed inset-0" style={{ background: `radial-gradient(ellipse at center, transparent 50%, rgba(0,0,0,${s.stageNo >= 6 ? 0.55 : 0.3}) 100%)` }} />
+      )}
+      {s.state === 'play' && s.hp < s.hpMax * 0.3 && (
+        <div className="pointer-events-none fixed inset-0 animate-pulse" style={{ background: `radial-gradient(ellipse at center, transparent 45%, rgba(220,0,0,${0.5 * (1 - s.hp / (s.hpMax * 0.3))}) 100%)` }} />
+      )}
       {s.state === 'play' && <Hud s={s} />}
       {s.state === 'play' && s.pick && <SkillPicker lv={s.lv} options={s.pick} onPick={chooseSkill} />}
       {s.canSkip && <SkipButton onSkip={skipCut} />}

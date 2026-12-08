@@ -300,7 +300,7 @@ export function drawPattern(st: PatternStyle, cam: { x: number; y: number; z: nu
   const hw = W / 2 / cam.z + margin, hh = H / 2 / cam.z + margin;
   if (pat) {
     for (const [T, alpha] of [[Math.pow(4, k + 1), 1], [Math.pow(4, k), 1 - f]] as const) {
-      if (alpha <= 0.03) continue;
+      if (alpha <= 0.03 || (alpha === 1 && f < 0.03)) continue; // 투명하거나, 위층에 완전히 가려짐
       pat.setTransform(new DOMMatrix().scaleSelf(T / TEXTURE_SIZE, T / TEXTURE_SIZE));
       ctx.globalAlpha = alpha; ctx.fillStyle = pat;
       ctx.fillRect(cam.x - hw, cam.y - hh, hw * 2, hh * 2);

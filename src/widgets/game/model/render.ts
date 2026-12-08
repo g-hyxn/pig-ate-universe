@@ -1,8 +1,7 @@
 /** 캔버스 렌더링. 숫자 HUD 는 React(ui/Hud.tsx), 여기는 월드·연출·컷씬. */
 import { ENDING_LINE, STAGES } from '@/entities/stage';
 import { clamp, rand } from '@/shared/lib';
-import { SCENES, ctx, drawItem, drawPattern, drawPig, drawVignette, ell, emoji, font, outlined, rrect, stillPig, wrap } from '@/shared/ui/sprites';
-import { HP_MAX } from '@/shared/config';
+import { SCENES, ctx, drawItem, drawPattern, drawPig, ell, emoji, font, outlined, rrect, stillPig, wrap } from '@/shared/ui/sprites';
 import { CUT_CPS, END_CPS, G, cutText, magnetR, skillLv, view, viewR } from './engine';
 
 /** 반짝이 (네 갈래 별) */
@@ -10,6 +9,20 @@ function star(x: number, y: number, r: number, color: string) {
   ctx.fillStyle = color; ctx.beginPath();
   for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2, rr = i % 2 ? r * 0.3 : r; if (i) ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); else ctx.moveTo(x + rr, y); }
   ctx.closePath(); ctx.fill();
+}
+
+/** 둥근 빛무리 그림 (색별로 한 번만 만들어 재사용: 매 프레임 그라데이션 생성 비용 제거) */
+const glows = new Map<string, HTMLCanvasElement>();
+function glow(x: number, y: number, r: number, rgb: string, a: number) {
+  const key = rgb + a;
+  let c = glows.get(key);
+  if (!c) {
+    c = document.createElement('canvas'); c.width = c.height = 64;
+    const g2 = c.getContext('2d')!, g = g2.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, `rgba(${rgb},${a})`); g.addColorStop(0.4, `rgba(${rgb},${a * 0.6})`); g.addColorStop(1, `rgba(${rgb},0)`);
+    g2.fillStyle = g; g2.fillRect(0, 0, 64, 64); glows.set(key, c);
+  }
+  ctx.drawImage(c, x - r, y - r, r * 2, r * 2);
 }
 
 export function renderWorld() {
@@ -26,8 +39,7 @@ export function renderWorld() {
     const gap = Math.hypot(o.x - p.x, o.y - p.y) - p.r - o.r;
     const danger = o.boss || edible ? 0 : clamp(1 - gap / (p.r * 2.5), 0, 1);
     if (o.boss) { // 보스 오라 + 공격 예고 (빨간 링이 조여들면 곧 발사)
-      const R = o.r * (1.3 + 0.05 * Math.sin(G.t * 6)), g = ctx.createRadialGradient(o.x, o.y, o.r * 0.5, o.x, o.y, R);
-      g.addColorStop(0, 'rgba(255,40,40,.28)'); g.addColorStop(1, 'rgba(255,40,40,0)'); ell(o.x, o.y, R, R, g);
+      glow(o.x, o.y, o.r * (1.35 + 0.05 * Math.sin(G.t * 6)), '255,40,40', 0.3);
       if (o.warn > 0) {
         const k = o.warn / 0.75;
         ctx.strokeStyle = `rgba(255,50,50,${0.9 - k * 0.5})`; ctx.lineWidth = o.r * 0.08;
@@ -39,8 +51,7 @@ export function renderWorld() {
   }
   for (const q of G.shots) { // 보스 탄: 빨간 빛무리 위에 그림. 불·혜성은 날아가는 방향으로, 나머지는 빙글빙글
     ctx.globalAlpha = Math.min(1, (q.life - q.t) / 0.4, q.t / 0.12);
-    const g = ctx.createRadialGradient(q.x, q.y, 0, q.x, q.y, q.r * 1.7);
-    g.addColorStop(0, 'rgba(255,70,50,.6)'); g.addColorStop(1, 'rgba(255,70,50,0)'); ell(q.x, q.y, q.r * 1.7, q.r * 1.7, g);
+    glow(q.x, q.y, q.r * 1.7, '255,70,50', 0.6);
     const a = Math.atan2(q.vy, q.vx);
     ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(q.e === '🔥' ? a + Math.PI * 1.5 : q.e === '☄️' ? a - Math.PI * 0.75 : q.t * 7);
     emoji(q.e, 0, 0, q.r * 2.3); ctx.restore();
@@ -73,15 +84,7 @@ export function renderWorld() {
     ell(p.x, p.y, R, R, g);
   }
   ctx.restore();
-  drawVignette(W, H, st.pattern === 'stars' ? 0.55 : 0.3);
-  // 체력 낮으면 화면 가장자리 빨갛게 두근두근
-  const low = 1 - p.hp / (HP_MAX * 0.3);
-  if (low > 0 && G.state === 'play') {
-    const beat = 0.5 + 0.5 * Math.abs(Math.sin(G.t * 4.2));
-    const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.hypot(W, H) * 0.6);
-    g.addColorStop(0, 'rgba(255,0,0,0)'); g.addColorStop(1, `rgba(220,0,0,${0.45 * low * beat})`);
-    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  }
+  // 화면 가장자리 어둡게 / 저체력 빨갛게는 GameScreen 의 CSS 층 (캔버스 전체를 매 프레임 덮는 비용 제거)
   // 튀어나오는 효과 글씨 (화면 좌표)
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   for (const q of G.pops) {
